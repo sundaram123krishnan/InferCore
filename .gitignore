@@ -1,8 +1,8 @@
 *.iml
 .gradle
 /local.properties
-.kotlin
 /.idea
+.kotlin
 .DS_Store
 /build
 /captures
