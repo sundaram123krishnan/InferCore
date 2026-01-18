@@ -17,6 +17,24 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags.add("")
+                // TODO: Research more on the arguments
+                arguments(
+                    "-DANDROID_STL=c++_shared",
+                    "-DGGML_VULKAN=ON",   // Enable vulkan
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_BUILD_TESTS=OFF",
+                    "-DGGML_BUILD_EXAMPLES=OFF",
+                    "-DANDROID_PLATFORM=android-29" // forcing to work on android api 29
+                )
+            }
+        }
+        ndk {
+            abiFilters.add("arm64-v8a")
+        }
     }
 
     buildTypes {
