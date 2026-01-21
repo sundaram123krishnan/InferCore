@@ -28,6 +28,8 @@ add_subdirectory(${SD_DIR} sd_build)
 
 add_library(infercore SHARED
         native-lib.cpp
+        core/llm_engine.cpp
+        core/sd_engine.cpp
 )
 
 include_directories(${LLAMA_DIR}/include)

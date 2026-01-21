@@ -1,30 +1,44 @@
 #include <jni.h>
 #include <string>
-#include <android/log.h>
-#include "llama.cpp/include/llama.h"
-#include "stable-diffusion.cpp/stable-diffusion.h"
 
-// Test the backends compilation
+#include "core/llm_engine.h"
+#include "core/sd_engine.h"
+
+static LlmEngine g_llm_engine;
+static SdEngine g_sd_engine;
+
+enum BackendType {
+    BACKEND_LLAMA = 0,
+    BACKEND_SD = 1
+};
+
 extern "C" {
 
+JNIEXPORT jboolean Java_com_example_infercore_inference_InferenceEngine_loadBackendNative(JNIEnv *env, jobject, jstring jPath, jint backendId) {
 
-JNIEXPORT jstring JNICALL
-Java_com_example_infercore_inference_InferenceEngine_testLlamaNative(JNIEnv *env, jobject) {
-    llama_backend_init();
+    const char *path = env->GetStringUTFChars(jPath, nullptr);
+    bool success = false;
 
-    const char* sys_info = llama_print_system_info();
+    if (backendId == BACKEND_LLAMA) {
+        g_sd_engine.UnloadModel();
 
-    std::string msg = "LIBCPP LOADED! System: ";
-    msg += sys_info;
+        LlmModelConfig model_config;
+        LlmCtxConfig ctx_config;
+        model_config.model_path = path;
 
-    return env->NewStringUTF(msg.c_str());
-}
+        success = g_llm_engine.LoadModel(model_config, ctx_config);
 
-JNIEXPORT jstring JNICALL
-Java_com_example_infercore_inference_InferenceEngine_testSdNative(JNIEnv *env, jobject) {
+    } else if (backendId == BACKEND_SD) {
+        g_llm_engine.UnloadModel();
 
-    std::string msg = "SD.CPP LOADED! Vulkan Support Enabled.";
-    return env->NewStringUTF(msg.c_str());
+        SdConfig config;
+        config.model_path = path;
+
+        success = g_sd_engine.LoadModel(config);
+    }
+
+    env->ReleaseStringUTFChars(jPath, path);
+    return success ? JNI_TRUE : JNI_FALSE;
 }
 
 }
