@@ -3,6 +3,7 @@
 
 #include <string>
 #include "llama.h"
+#include "backend_status.h"
 
 struct LlmModelConfig {
     std::string model_path;
@@ -25,14 +26,16 @@ class LlmEngine {
 public:
     // TODO: Add Logger
     LlmEngine();
+
     ~LlmEngine();
 
-    bool LoadModel(const LlmModelConfig& model_config, const LlmCtxConfig& ctx_config);
+    BackendStatus LoadModel(const LlmModelConfig &model_config, const LlmCtxConfig &ctx_config);
+
     void UnloadModel();
 
 private:
-    llama_model* model_ = nullptr;
-    llama_context* ctx_ = nullptr;
+    llama_model *model_ = nullptr;
+    llama_context *ctx_ = nullptr;
 };
 
 #endif

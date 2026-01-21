@@ -1,4 +1,6 @@
 #include "sd_engine.h"
+#include "backend_status.h"
+#include <filesystem>
 
 SdEngine::SdEngine() = default;
 
@@ -6,7 +8,12 @@ SdEngine::~SdEngine() {
     UnloadModel();
 }
 
-bool SdEngine::LoadModel(const SdConfig& config) {
+BackendStatus SdEngine::LoadModel(const SdConfig &config) {
+
+    if (!std::filesystem::exists(config.model_path)) {
+        return BackendStatus::ERROR_FILE_NOT_FOUND;
+    }
+
     sd_ctx_params_t params;
     sd_ctx_params_init(&params);
 
@@ -20,10 +27,10 @@ bool SdEngine::LoadModel(const SdConfig& config) {
     sd_ctx_ = new_sd_ctx(&params);
 
     if (sd_ctx_ == nullptr) {
-        return false;
+        return BackendStatus::ERROR_MODEL_LOAD_FAILED;;
     }
 
-    return true;
+    return BackendStatus::OK;
 }
 
 void SdEngine::UnloadModel() {

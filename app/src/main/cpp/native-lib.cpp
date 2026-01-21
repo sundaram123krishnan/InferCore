@@ -1,6 +1,6 @@
 #include <jni.h>
 #include <string>
-
+#include "core/backend_status.h"
 #include "core/llm_engine.h"
 #include "core/sd_engine.h"
 
@@ -14,10 +14,9 @@ enum BackendType {
 
 extern "C" {
 
-JNIEXPORT jboolean Java_com_example_infercore_inference_InferenceEngine_loadBackendNative(JNIEnv *env, jobject, jstring jPath, jint backendId) {
+JNIEXPORT jint Java_com_example_infercore_inference_InferenceEngine_loadBackendNative(JNIEnv *env, jobject, jstring jPath, jint backendId) {
 
     const char *path = env->GetStringUTFChars(jPath, nullptr);
-    bool success = false;
 
     if (backendId == BACKEND_LLAMA) {
         g_sd_engine.UnloadModel();
@@ -26,7 +25,8 @@ JNIEXPORT jboolean Java_com_example_infercore_inference_InferenceEngine_loadBack
         LlmCtxConfig ctx_config;
         model_config.model_path = path;
 
-        success = g_llm_engine.LoadModel(model_config, ctx_config);
+        BackendStatus status = g_llm_engine.LoadModel(model_config, ctx_config);
+        return (jint)status;
 
     } else if (backendId == BACKEND_SD) {
         g_llm_engine.UnloadModel();
@@ -34,11 +34,12 @@ JNIEXPORT jboolean Java_com_example_infercore_inference_InferenceEngine_loadBack
         SdConfig config;
         config.model_path = path;
 
-        success = g_sd_engine.LoadModel(config);
+        BackendStatus status = g_sd_engine.LoadModel(config);
+        return (jint)status;
     }
 
     env->ReleaseStringUTFChars(jPath, path);
-    return success ? JNI_TRUE : JNI_FALSE;
+    return (jint)BackendStatus::OK;
 }
 
 }

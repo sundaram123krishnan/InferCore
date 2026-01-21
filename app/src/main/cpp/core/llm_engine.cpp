@@ -3,14 +3,26 @@
 //
 
 #include "llm_engine.h"
+#include <filesystem>
+
 LlmEngine::LlmEngine() = default;
 
 LlmEngine::~LlmEngine() {
     UnloadModel();
 }
 
-bool LlmEngine::LoadModel(const LlmModelConfig& llm_model_config, const LlmCtxConfig& llm_ctx_config) {
-    llama_backend_init();
+BackendStatus
+LlmEngine::LoadModel(const LlmModelConfig &llm_model_config, const LlmCtxConfig &llm_ctx_config) {
+    // before initializing model check if file exists
+    if (!std::filesystem::is_regular_file(llm_model_config.model_path)) {
+        return BackendStatus::ERROR_FILE_NOT_FOUND;
+    }
+
+    try {
+        llama_backend_init();
+    } catch (...) {
+        return BackendStatus::ERROR_BACKEND_INIT_FAILED;
+    }
 
     // populate model config
     llama_model_params model_params = llama_model_default_params();
@@ -19,8 +31,8 @@ bool LlmEngine::LoadModel(const LlmModelConfig& llm_model_config, const LlmCtxCo
     model_params.use_mlock = llm_model_config.mlock;
 
     model_ = llama_model_load_from_file(llm_model_config.model_path.c_str(), model_params);
-    if(model_ == nullptr) {
-        return false;
+    if (model_ == nullptr) {
+        return BackendStatus::ERROR_MODEL_LOAD_FAILED;
     }
 
     // populate context config
@@ -38,11 +50,10 @@ bool LlmEngine::LoadModel(const LlmModelConfig& llm_model_config, const LlmCtxCo
 
     ctx_ = llama_init_from_model(model_, ctx_params);
 
-    if(ctx_ == nullptr) {
-        // failed to create context
-        return false;
+    if (ctx_ == nullptr) {
+        return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
     }
-    return true;
+    return BackendStatus::OK;
 }
 
 void LlmEngine::UnloadModel() {

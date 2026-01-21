@@ -4,9 +4,11 @@
 
 #ifndef INFERCORE_SD_ENGINE_H
 #define INFERCORE_SD_ENGINE_H
+
 #include <string>
 #include <vector>
 #include "stable-diffusion.h"
+#include "backend_status.h"
 
 struct SdConfig {
     std::string model_path;
@@ -21,13 +23,15 @@ class SdEngine {
 public:
     // TODO: Initialize Logger
     SdEngine();
+
     ~SdEngine();
 
-    bool LoadModel(const SdConfig& config);
+    BackendStatus LoadModel(const SdConfig &config);
+
     void UnloadModel();
 
 private:
-    sd_ctx_t* sd_ctx_ = nullptr;
+    sd_ctx_t *sd_ctx_ = nullptr;
 };
 
 #endif //INFERCORE_SD_ENGINE_H

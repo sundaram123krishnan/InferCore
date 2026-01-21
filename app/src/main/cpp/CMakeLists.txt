@@ -30,6 +30,7 @@ add_library(infercore SHARED
         native-lib.cpp
         core/llm_engine.cpp
         core/sd_engine.cpp
+        core/backend_status.h
 )
 
 include_directories(${LLAMA_DIR}/include)
