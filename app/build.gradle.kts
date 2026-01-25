@@ -20,7 +20,7 @@ android {
 
         externalNativeBuild {
             cmake {
-                cppFlags.add("")
+                cppFlags("-ffast-math", "-fno-finite-math-only")
                 // TODO: Research more on the arguments
                 arguments(
                     "-DANDROID_STL=c++_shared",
@@ -28,7 +28,9 @@ android {
                     "-DGGML_NATIVE=OFF",
                     "-DGGML_BUILD_TESTS=OFF",
                     "-DGGML_BUILD_EXAMPLES=OFF",
-                    "-DANDROID_PLATFORM=android-29" // forcing to work on android api 29
+                    "-DANDROID_PLATFORM=android-29", // forcing to work on android api 29
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    "-DGGML_BUILD_SERVER=OFF"
                 )
             }
         }
