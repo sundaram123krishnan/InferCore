@@ -31,7 +31,14 @@ add_library(infercore SHARED
         core/llm_engine.cpp
         core/sd_engine.cpp
         core/backend_status.h
+        core/llm/tokenizer.cpp
+        core/llm/tokenizer.h
+        core/llm/sampler.cpp
+        core/llm/sampler.h
+        core/llm/llm_session.cpp
+        core/llm/llm_session.h
 )
+
 
 include_directories(${LLAMA_DIR}/include)
 include_directories(${SD_DIR})
