@@ -49,7 +49,7 @@ private:
     infercore::Sampler* sampler_ = nullptr;
     infercore::LlmSession* session_ = nullptr;
     infercore::Tokenizer* tokenizer_ = nullptr;
-
+    llama_batch batch_ = { 0 };
     // cache the tokenized vector
     std::unordered_map<std::string, std::vector<llama_token>> token_cache_;
 };

@@ -15,7 +15,7 @@ namespace infercore {
     public:
         explicit Tokenizer(const llama_model *model);
 
-        std::vector<llama_token> Encode(const std::string &text);
+        std::vector<llama_token> Encode(const std::string &text, bool add_bos);
 
         std::string Decode(llama_token token);
 
@@ -24,9 +24,6 @@ namespace infercore {
     private:
         const llama_model *model_;
         const llama_vocab *vocab_;
-
-        // keep default to true
-        bool add_bos_ = true;
 
     };
 }

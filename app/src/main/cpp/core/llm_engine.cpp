@@ -38,6 +38,8 @@ LlmEngine::LoadModel(const LlmModelConfig &model_config, const LlmCtxConfig &ctx
     cparams.flash_attn_type = ctx_config.flash_attn;
 
     ctx_ = llama_init_from_model(model_, cparams);
+
+    batch_ = llama_batch_init(ctx_config.batch_size, 0, 1);
     if (!ctx_) {
         UnloadModel();
         return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
@@ -53,6 +55,11 @@ void LlmEngine::UnloadModel() {
     session_ = nullptr;
     delete sampler_;
     sampler_ = nullptr;
+
+    if (batch_.token) {
+        llama_batch_free(batch_);
+        batch_ = { 0 };
+    }
 
     if (ctx_) {
         llama_free(ctx_);
@@ -75,15 +82,9 @@ void LlmEngine::Generate(
         const LlmCtxConfig &ctx_config,
         std::function<void(const std::string &)> onTokenCallback
 ) {
-    std::vector<llama_token> tokens;
+    bool add_bos = (session_->GetPastCount() == 0);
 
-    auto it = token_cache_.find(prompt);
-    if (it != token_cache_.end()) {
-        tokens = it->second;
-    } else {
-        tokens = tokenizer_->Encode(prompt);
-        token_cache_.emplace(prompt, tokens);
-    }
+    std::vector<llama_token> tokens = tokenizer_->Encode(prompt, add_bos);
 
     if (tokens.empty()) return;
 
@@ -95,10 +96,10 @@ void LlmEngine::Generate(
 
     std::vector<llama_token> new_tokens = session_->ProcessDiff(ctx_, tokens);
 
-    const int prefill_batch_size = std::min(ctx_config.batch_size, n_ctx);
-    llama_batch batch = llama_batch_init(prefill_batch_size, 0, 1);
-    if (!batch.token) {
-        onTokenCallback("[Error: Batch allocation failed]");
+    const int prefill_batch_size = ctx_config.batch_size;
+
+    if (!batch_.token) {
+        onTokenCallback("[Error: Batch allocation failed (is model loaded?)]");
         return;
     }
 
@@ -106,19 +107,18 @@ void LlmEngine::Generate(
         int processed = 0;
         while (processed < (int) new_tokens.size()) {
             int n = std::min(prefill_batch_size, (int) new_tokens.size() - processed);
-            batch.n_tokens = n;
+
+            batch_.n_tokens = n;
 
             for (int i = 0; i < n; ++i) {
-                batch.token[i] = new_tokens[processed + i];
-                batch.pos[i] = session_->GetPastCount() + processed + i;
-                batch.n_seq_id[i] = 1;
-                batch.seq_id[i][0] = 0;
-                // process logits only for the last token
-                batch.logits[i] = (processed + i == (int) new_tokens.size() - 1) ? 1 : 0;
+                batch_.token[i] = new_tokens[processed + i];
+                batch_.pos[i] = session_->GetPastCount() + processed + i;
+                batch_.n_seq_id[i] = 1;
+                batch_.seq_id[i][0] = 0;
+                batch_.logits[i] = (processed + i == (int) new_tokens.size() - 1) ? 1 : 0;
             }
 
-            if (llama_decode(ctx_, batch) != 0) {
-                llama_batch_free(batch);
+            if (llama_decode(ctx_, batch_) != 0) {
                 onTokenCallback("[Error: Prefill decode failed]");
                 return;
             }
@@ -126,21 +126,20 @@ void LlmEngine::Generate(
         }
         session_->Append(new_tokens);
     } else {
-        batch.n_tokens = 1;
-        batch.token[0] = tokens.back();
-        batch.pos[0] = session_->GetPastCount() - 1;
-        batch.n_seq_id[0] = 1;
-        batch.seq_id[0][0] = 0;
-        batch.logits[0] = 1;
+        batch_.n_tokens = 1;
+        batch_.token[0] = tokens.back();
+        batch_.pos[0] = session_->GetPastCount() - 1;
+        batch_.n_seq_id[0] = 1;
+        batch_.seq_id[0][0] = 0;
+        batch_.logits[0] = 1;
 
-        if (llama_decode(ctx_, batch) != 0) {
-            llama_batch_free(batch);
+        if (llama_decode(ctx_, batch_) != 0) {
             onTokenCallback("[Error: KV refresh failed]");
             return;
         }
     }
 
-    const int max_gen = 200; // TODO: should be populated from user settings?
+    const int max_gen = 512;
     int generated = 0;
     auto start_gen_time = std::chrono::high_resolution_clock::now();
 
@@ -159,16 +158,19 @@ void LlmEngine::Generate(
         session_->Append(id);
         generated++;
 
-        if (session_->GetPastCount() >= n_ctx - 1) break;
+        if (session_->GetPastCount() >= n_ctx - 1) {
+            onTokenCallback("[End: Context Limit]");
+            break;
+        }
 
-        batch.n_tokens = 1;
-        batch.token[0] = id;
-        batch.pos[0] = session_->GetPastCount() - 1;
-        batch.n_seq_id[0] = 1;
-        batch.seq_id[0][0] = 0;
-        batch.logits[0] = 1;
+        batch_.n_tokens = 1;
+        batch_.token[0] = id;
+        batch_.pos[0] = session_->GetPastCount() - 1;
+        batch_.n_seq_id[0] = 1;
+        batch_.seq_id[0][0] = 0;
+        batch_.logits[0] = 1;
 
-        if (llama_decode(ctx_, batch) != 0) {
+        if (llama_decode(ctx_, batch_) != 0) {
             onTokenCallback("[Error: Generation decode failed]");
             break;
         }
@@ -176,7 +178,6 @@ void LlmEngine::Generate(
         id = sampler_->Select(ctx_, -1);
     }
 
-    llama_batch_free(batch);
     auto end_gen_time = std::chrono::high_resolution_clock::now();
     auto gen_duration = std::chrono::duration_cast<std::chrono::milliseconds>(
             end_gen_time - start_gen_time);
@@ -190,7 +191,6 @@ void LlmEngine::Generate(
         onTokenCallback(stats.str());
     }
 }
-
 
 std::string LlmEngine::ApplyChatTemplate(
         const std::vector<std::pair<std::string, std::string>> &messages) const {
