@@ -1,45 +1,43 @@
 package com.example.infercore.inference
 
 import com.example.infercore.inference.status.BackendStatus
-import com.example.infercore.inference.status.NativeResponse
 
-class InferenceEngine {
+class InferenceEngine : NativeInferenceEngine {
+    companion object {
+        init {
+            System.loadLibrary("infercore")
+        }
+    }
 
     fun interface GenerateCallback {
         fun onToken(token: String)
     }
 
-    companion object {
-        init {
-            System.loadLibrary("infercore")
-        }
-
-        const val BACKEND_LLAMA = 0
-        const val BACKEND_SD = 1 // TODO
-    }
-
-    fun loadBackend(path: String, backendId: Int): NativeResponse {
-        val statusCode = loadBackendNative(path, backendId)
+    override fun loadBackend(path: String, backendType: BackendType): BackendStatus {
+        val statusCode = loadBackendNative(path, backendType.id)
         return BackendStatus.fromCode(statusCode)
     }
 
-    fun generate(
-        prompt: String,
-        tokenCallback: (String) -> Unit,
-    ) {
-        val listener = GenerateCallback { token -> tokenCallback(token) }
-        generateResponseNative(prompt, listener);
+    override fun generate(prompt: String, callback: (String) -> Unit): EngineResult<Unit> {
+        return try {
+            val listener = GenerateCallback { token -> callback(token) }
+            generateResponseNative(prompt, listener)
+            EngineResult.Success(Unit)
+        } catch (throwable: Throwable) {
+            EngineResult.Failure(InferenceError.ExceptionFailure(throwable))
+        }
     }
 
-    fun formatChatTemplate(roles: Array<String>, contents: Array<String>): String {
-        return formatChatTemplateNative(roles, contents)
+    override fun unload(): EngineResult<Unit> {
+        return try {
+            unloadNative()
+            EngineResult.Success(Unit)
+        } catch (throwable: Throwable) {
+            EngineResult.Failure(InferenceError.ExceptionFailure(throwable))
+        }
     }
 
     private external fun loadBackendNative(path: String, backendId: Int): Int
-
     private external fun generateResponseNative(prompt: String, callback: GenerateCallback)
-
-    private external fun formatChatTemplateNative(
-        roles: Array<String>, contents: Array<String>
-    ): String
+    private external fun unloadNative()
 }
