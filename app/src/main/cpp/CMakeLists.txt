@@ -8,7 +8,7 @@ set(CMAKE_C_STANDARD 11)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/vulkan-headers/include)
 
 set(GGML_VULKAN ON CACHE BOOL "Enable Vulkan" FORCE)
-
+set(GGML_NNAPI ON CACHE BOOL "Enable NNAPI" FORCE)
 set(LLAMA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp)
 
 set(LLAMA_BUILD_COMMON ON CACHE BOOL "Build common lib" FORCE)
@@ -51,4 +51,5 @@ target_link_libraries(infercore
         ggml
         android
         log
+        neuralnetworks
 )

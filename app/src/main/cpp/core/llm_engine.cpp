@@ -6,41 +6,54 @@
 #include "ggml.h"
 
 namespace {
-constexpr int kOverflowHeadroom = 8;
+    constexpr int kOverflowHeadroom = 8;
 }
 
 
 LlmEngine::LlmEngine() = default;
+
 LlmEngine::~LlmEngine() { UnloadModel(); }
 
-BackendStatus LlmEngine::LoadModel(const LlmModelConfig& mc, const LlmCtxConfig& cc) {
+BackendStatus LlmEngine::LoadModel(const LlmModelConfig &mc, const LlmCtxConfig &cc) {
     UnloadModel();
     if (!std::filesystem::exists(mc.model_path)) return BackendStatus::ERROR_FILE_NOT_FOUND;
 
-    try { llama_backend_init(); } catch (...) {}
+    try {
+        ggml_backend_load_all();
+    } catch (...) {}
 
+    ggml_backend_t nn_b = ggml_backend_init_by_name("NNAPI", nullptr);
+    ggml_backend_t vk_b = mc.use_gpu ? ggml_backend_init_by_name("VULKAN", nullptr) : nullptr;
+
+    backends.clear();
+    if (nn_b) backends.push_back(nn_b);
+    if (vk_b) backends.push_back(vk_b);
+
+    if (!backends.empty()) {
+        scheduler = ggml_backend_sched_new(backends.data(), nullptr, (int) backends.size(),
+                                           GGML_DEFAULT_GRAPH_SIZE,
+                                           true,
+                                           true
+        );
+    }
 
     llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = mc.use_gpu ? 99 : 0;
+    mparams.n_gpu_layers = (mc.use_gpu || nn_b) ? 999 : 0;
     mparams.use_mmap = mc.use_mmap;
     mparams.use_mlock = mc.use_mlock;
 
     model_ = llama_model_load_from_file(mc.model_path.c_str(), mparams);
     if (!model_) return BackendStatus::ERROR_MODEL_LOAD_FAILED;
 
-
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = cc.n_ctx;
     cparams.n_batch = cc.batch_size;
-    cparams.n_threads = cc.n_threads;
-    cparams.flash_attn_type = cc.flash_type;
 
     ctx_ = llama_init_from_model(model_, cparams);
     if (!ctx_) return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
 
     batch_capacity_ = std::max(1, cc.batch_size);
     batch_ = llama_batch_init(batch_capacity_, 0, 1);
-
     chat_templates_ = common_chat_templates_init(model_, "");
 
     common_params_sampling sparams;
@@ -53,19 +66,17 @@ BackendStatus LlmEngine::LoadModel(const LlmModelConfig& mc, const LlmCtxConfig&
     sparams.penalty_repeat = 1.0f;
     sparams.no_perf = true;
     sparams.samplers = {
-        COMMON_SAMPLER_TYPE_TOP_K,
-        COMMON_SAMPLER_TYPE_TOP_P,
-        COMMON_SAMPLER_TYPE_MIN_P,
-        COMMON_SAMPLER_TYPE_TEMPERATURE,
+            COMMON_SAMPLER_TYPE_TOP_K,
+            COMMON_SAMPLER_TYPE_TOP_P,
+            COMMON_SAMPLER_TYPE_MIN_P,
+            COMMON_SAMPLER_TYPE_TEMPERATURE,
     };
 
     sampler_.reset(common_sampler_init(model_, sparams));
-
     system_prompt_ = cc.system_prompt;
     max_gen_tokens_ = cc.max_gen_tokens;
 
     ResetChat();
-
     return BackendStatus::OK;
 }
 
@@ -73,9 +84,18 @@ void LlmEngine::UnloadModel() {
     sampler_.reset();
     chat_templates_.reset();
 
-    if (ctx_) { llama_free(ctx_); ctx_ = nullptr; }
-    if (model_) { llama_model_free(model_); model_ = nullptr; }
-    if (batch_.token) { llama_batch_free(batch_); batch_.token = nullptr; }
+    if (ctx_) {
+        llama_free(ctx_);
+        ctx_ = nullptr;
+    }
+    if (model_) {
+        llama_model_free(model_);
+        model_ = nullptr;
+    }
+    if (batch_.token) {
+        llama_batch_free(batch_);
+        batch_.token = nullptr;
+    }
 
     chat_msgs_.clear();
     prompt_tokens_.clear();
@@ -84,6 +104,15 @@ void LlmEngine::UnloadModel() {
     system_prompt_tokens_ = 0;
     system_prefilled_ = false;
 
+    if (scheduler) {
+        ggml_backend_sched_free(scheduler);
+        scheduler = nullptr;
+    }
+
+    for (auto backend: backends) {
+        ggml_backend_free(backend);
+    }
+    backends.clear();
     llama_backend_free();
 }
 
@@ -105,18 +134,21 @@ void LlmEngine::ResetChat() {
     }
 }
 
-std::vector<llama_token> LlmEngine::Tokenize(const std::string& text, bool add_special, bool parse_special) const {
+std::vector<llama_token>
+LlmEngine::Tokenize(const std::string &text, bool add_special, bool parse_special) const {
     if (!ctx_ || text.empty()) return {};
     return common_tokenize(ctx_, text, add_special, parse_special);
 }
 
-std::string LlmEngine::FormatMessageChunk(const std::string& role, const std::string& content, bool add_assistant) const {
+std::string LlmEngine::FormatMessageChunk(const std::string &role, const std::string &content,
+                                          bool add_assistant) const {
     const bool use_chat_template = chat_templates_ != nullptr;
     if (use_chat_template) {
         common_chat_msg msg;
         msg.role = role;
         msg.content = content;
-        return common_chat_format_single(chat_templates_.get(), chat_msgs_, msg, add_assistant, true /*use_jinja*/);
+        return common_chat_format_single(chat_templates_.get(), chat_msgs_, msg, add_assistant,
+                                         true /*use_jinja*/);
     }
 
     std::string chunk = role.empty() ? content : (role + ": " + content);
@@ -190,7 +222,8 @@ bool LlmEngine::EnsureContextCapacity(int incoming_tokens) {
 }
 
 // loop over the tokens, and make the last logit to true
-bool LlmEngine::DecodeTokensInBatches(const std::vector<llama_token>& tokens, llama_pos start_pos, bool compute_last_logit) {
+bool LlmEngine::DecodeTokensInBatches(const std::vector<llama_token> &tokens, llama_pos start_pos,
+                                      bool compute_last_logit) {
     if (!ctx_ || tokens.empty()) return true;
 
     // iterate over the batch capcity to avoid queue buffer timeouts
@@ -199,7 +232,8 @@ bool LlmEngine::DecodeTokensInBatches(const std::vector<llama_token>& tokens, ll
         common_batch_clear(batch_);
 
         for (int j = 0; j < n_eval; j++) {
-            const bool want_logits = compute_last_logit && (i + j == static_cast<int>(tokens.size()) - 1);
+            const bool want_logits =
+                    compute_last_logit && (i + j == static_cast<int>(tokens.size()) - 1);
             common_batch_add(batch_, tokens[i + j], start_pos + i + j, {0}, want_logits);
         }
 
@@ -245,7 +279,8 @@ bool LlmEngine::IsValidUtf8(const char *string) {
     return true;
 }
 
-void LlmEngine::Chat(const std::string& user_input, std::function<void(const std::string&)> callback) {
+void
+LlmEngine::Chat(const std::string &user_input, std::function<void(const std::string &)> callback) {
     if (!ctx_) {
         callback("[Error: Not loaded]");
         return;
@@ -329,7 +364,8 @@ void LlmEngine::Chat(const std::string& user_input, std::function<void(const std
     if (generated_tokens > 0 && elapsed_s > 0.0) {
         char perf_buf[128];
         const double tps = static_cast<double>(generated_tokens) / elapsed_s;
-        std::snprintf(perf_buf, sizeof(perf_buf), "\n\n[perf] %.2f tok/s (gen %d in %.2fs)\n", tps, generated_tokens, elapsed_s);
+        std::snprintf(perf_buf, sizeof(perf_buf), "\n\n[perf] %.2f tok/s (gen %d in %.2fs)\n", tps,
+                      generated_tokens, elapsed_s);
         callback(perf_buf);
     }
 }

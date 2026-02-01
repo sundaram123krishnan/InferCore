@@ -52,6 +52,8 @@ private:
     llama_context *ctx_ = nullptr;
     common_sampler_ptr sampler_;
     common_chat_templates_ptr chat_templates_;
+    std::vector<ggml_backend_t> backends;
+    ggml_backend_sched_t scheduler = nullptr;
 
     llama_batch batch_ = {0};
     std::vector<common_chat_msg> chat_msgs_;
