@@ -14,6 +14,7 @@ LlmEngine::LlmEngine() = default;
 LlmEngine::~LlmEngine() { UnloadModel(); }
 
 BackendStatus LlmEngine::LoadModel(const LlmModelConfig& mc, const LlmCtxConfig& cc) {
+    UnloadModel();
     if (!std::filesystem::exists(mc.model_path)) return BackendStatus::ERROR_FILE_NOT_FOUND;
 
     try { llama_backend_init(); } catch (...) {}
