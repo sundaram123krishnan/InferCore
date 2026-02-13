@@ -21,3 +21,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "InferCore"
 include(":app")
+include(":core")
+include(":domain")
+include(":data")
+include(":native")

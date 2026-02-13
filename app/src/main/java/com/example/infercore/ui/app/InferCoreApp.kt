@@ -1,11 +1,11 @@
 package com.example.infercore.ui.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun InferCoreApp() {
-    MaterialTheme {
+    InferCoreTheme {
         HomeScreen()
     }
 }

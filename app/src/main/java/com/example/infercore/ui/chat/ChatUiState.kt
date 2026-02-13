@@ -1,17 +1,10 @@
 package com.example.infercore.ui.chat
 
+import com.example.infercore.domain.inference.InferenceState
+
 data class ChatUiState(
     val inputText: String,
-    val isGenerating: Boolean,
     val lastError: String?,
-    val isModelReady: Boolean,
-    val messages: List<ChatMessage>,
-    val availableModels: List<LocalModel>,
-    val selectedModelPath: String?,
-    val isModelLoading: Boolean
-)
-// TODO: Just for testing
-data class LocalModel(
-    val name: String,
-    val path: String
+    val inferenceState: InferenceState,
+    val messages: List<ChatMessage>
 )

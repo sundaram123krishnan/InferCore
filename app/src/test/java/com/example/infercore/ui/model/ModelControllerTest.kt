@@ -2,16 +2,24 @@ package com.example.infercore.ui.model
 
 import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
-import com.example.infercore.inference.BackendType
-import com.example.infercore.inference.EngineResult
-import com.example.infercore.inference.InferenceManager
-import com.example.infercore.inference.NativeInferenceEngine
-import com.example.infercore.inference.status.BackendStatus
-import com.example.infercore.model.ModelDownloader
-import com.example.infercore.model.ModelResult
-import com.example.infercore.model.ModelCatalog
+import com.example.infercore.domain.inference.BackendConfig
+import com.example.infercore.domain.inference.BackendType
+import com.example.infercore.domain.inference.GenerationEvent
+import com.example.infercore.domain.inference.InferenceGateway
+import com.example.infercore.domain.inference.InferenceResult
+import com.example.infercore.domain.inference.InferenceState
+import com.example.infercore.domain.model.DataResult
+import com.example.infercore.domain.model.DataError
+import com.example.infercore.domain.model.LocalModel
+import com.example.infercore.domain.model.ModelDownloadRequest
+import com.example.infercore.domain.model.ModelDownloadTicket
+import com.example.infercore.domain.model.ModelInfo
+import com.example.infercore.domain.model.ModelQuery
+import com.example.infercore.domain.model.ModelRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -38,13 +46,11 @@ class ModelViewModelTest {
 
     @Test
     fun loadModel_successMarksReady() = runTest {
-        val engine = FakeEngine(BackendStatus.OK)
-        val manager = InferenceManager(engine, FakeLogger())
+        val gateway = FakeInferenceGateway()
         val viewModel = ModelViewModel(
-            inferenceManager = manager,
-            catalog = FakeCatalog,
-            downloader = ModelDownloader.Noop,
-            dispatchers = TestDispatcherProvider,
+            inferenceGateway = gateway,
+            repository = FakeRepository,
+            dispatchers = TestDispatcherProvider(testDispatcher),
             logger = FakeLogger()
         )
 
@@ -53,23 +59,28 @@ class ModelViewModelTest {
         viewModel.loadModel()
         advanceUntilIdle()
 
-        assertTrue(viewModel.uiState.value.isReady)
+        assertTrue(viewModel.uiState.value.inferenceState is InferenceState.Ready)
     }
 
-    private class FakeEngine(
-        private val loadStatus: BackendStatus
-    ) : NativeInferenceEngine {
-        override fun loadBackend(path: String, backendType: BackendType): BackendStatus {
-            return loadStatus
+    private class FakeInferenceGateway : InferenceGateway {
+        private val _state = MutableStateFlow<InferenceState>(InferenceState.Idle)
+        override val state: StateFlow<InferenceState> = _state
+
+        override suspend fun load(config: BackendConfig): InferenceResult<Unit> {
+            _state.value = InferenceState.Loading
+            _state.value = InferenceState.Ready(config.backendType)
+            return InferenceResult.Success(Unit)
         }
 
-        override fun generate(prompt: String, callback: (String) -> Unit): EngineResult<Unit> {
-            return EngineResult.Success(Unit)
+        override fun generateStream(prompt: String) = kotlinx.coroutines.flow.flow {
+            emit(GenerationEvent.Completed)
         }
 
-        override fun unload(): EngineResult<Unit> {
-            return EngineResult.Success(Unit)
-        }
+        override suspend fun cancelGeneration(): InferenceResult<Unit> = InferenceResult.Success(Unit)
+
+        override suspend fun unload(): InferenceResult<Unit> = InferenceResult.Success(Unit)
+
+        override fun activeBackend(): BackendType? = BackendType.LLAMA
     }
 
     private class FakeLogger : Logger {
@@ -77,14 +88,26 @@ class ModelViewModelTest {
         override fun e(message: String, throwable: Throwable?) = Unit
     }
 
-    private object FakeCatalog : ModelCatalog {
-        override fun searchModels(query: com.example.infercore.model.ModelQuery): ModelResult<List<com.example.infercore.model.ModelInfo>> {
-            return ModelResult.Success(emptyList())
+    private object FakeRepository : ModelRepository {
+        override suspend fun searchModels(query: ModelQuery): DataResult<List<ModelInfo>> {
+            return DataResult.Success(emptyList())
+        }
+
+        override suspend fun getLocalModels(): DataResult<List<LocalModel>> {
+            return DataResult.Success(emptyList())
+        }
+
+        override suspend fun downloadModel(
+            request: ModelDownloadRequest
+        ): DataResult<ModelDownloadTicket> {
+            return DataResult.Failure(DataError.Unknown("Not configured"))
         }
     }
 
-    private object TestDispatcherProvider : DispatcherProvider {
-        override val io: CoroutineDispatcher = Dispatchers.Unconfined
-        override val main: CoroutineDispatcher = Dispatchers.Main
+    private class TestDispatcherProvider(
+        private val dispatcher: CoroutineDispatcher
+    ) : DispatcherProvider {
+        override val io: CoroutineDispatcher = dispatcher
+        override val main: CoroutineDispatcher = dispatcher
     }
 }

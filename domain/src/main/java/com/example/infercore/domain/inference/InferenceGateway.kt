@@ -1,0 +1,17 @@
+package com.example.infercore.domain.inference
+
+import kotlinx.coroutines.flow.StateFlow
+
+interface InferenceGateway {
+    val state: StateFlow<InferenceState>
+
+    suspend fun load(config: BackendConfig): InferenceResult<Unit>
+
+    fun generateStream(prompt: String): kotlinx.coroutines.flow.Flow<GenerationEvent>
+
+    suspend fun cancelGeneration(): InferenceResult<Unit>
+
+    suspend fun unload(): InferenceResult<Unit>
+
+    fun activeBackend(): BackendType?
+}
