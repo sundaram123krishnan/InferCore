@@ -15,5 +15,6 @@ fun resolveModelLabel(
     }
 
     val selectedModel = localModels.firstOrNull { it.path == selectedModelPath }
-    return selectedModel?.name ?: "No Model Selected"
+    // truncate model name to avoid text overflowing in the picker
+    return selectedModel?.name?.let(::truncateModelName) ?: "No Model Selected"
 }
