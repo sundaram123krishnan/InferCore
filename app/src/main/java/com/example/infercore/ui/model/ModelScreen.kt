@@ -17,10 +17,7 @@ import com.example.infercore.domain.inference.InferenceState
 import java.io.File
 
 @Composable
-fun ModelScreen(
-    modifier: Modifier = Modifier,
-    viewModel: ModelViewModel = hiltViewModel()
-) {
+fun ModelScreen(modifier: Modifier = Modifier, viewModel: ModelViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val tokens = ModelScreenDefaults.tokens

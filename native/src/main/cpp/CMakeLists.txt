@@ -31,7 +31,9 @@ add_subdirectory(${SD_DIR} sd_build)
 add_library(infercore SHARED
         native-lib.cpp
         core/llm_engine.cpp
+        core/prompt_templates.cpp
         core/sd_engine.cpp
+        core/prompt_templates.cpp
 )
 
 target_include_directories(infercore PRIVATE

@@ -10,7 +10,11 @@
 #include <functional>
 #include <atomic>
 
-// initial config, user can change these params from settings
+enum class InferenceMode {
+    CHAT = 0,
+    TOOL_CALLING = 1
+};
+
 struct LlmModelConfig {
     std::string model_path;
     bool use_gpu = true;
@@ -24,12 +28,13 @@ struct LlmCtxConfig {
     int batch_size = 256;
     enum llama_flash_attn_type flash_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     int max_gen_tokens = 1024;
-    float temperature = 0.4f;
-    int32_t top_k = 40;
-    float top_p = 0.9f;
+    float temperature = 1.0f;
+    int32_t top_k = 64;
+    float top_p = 0.95f;
     float min_p = 0.05f;
     uint32_t seed = LLAMA_DEFAULT_SEED;
-    std::string system_prompt = "You are a helpful AI assistant.";
+    InferenceMode inference_mode = InferenceMode::CHAT;
+    std::string system_prompt;
 };
 
 class LlmEngine {
@@ -61,6 +66,7 @@ private:
     std::vector<llama_token> prompt_tokens_;
     std::string system_prompt_;
     std::string utf8_cache_;
+    InferenceMode inference_mode_ = InferenceMode::CHAT;
 
     bool system_prefilled_ = false;
     std::atomic<bool> cancel_requested_{false};
@@ -83,6 +89,9 @@ private:
     FormatMessageChunk(const std::string &role, const std::string &content,
                        bool add_assistant) const;
 
+    [[nodiscard]] const char *GetSystemRole() const;
+
+    void RewindToSystemPrompt();
     static bool IsValidUtf8(const char *string);
 };
 

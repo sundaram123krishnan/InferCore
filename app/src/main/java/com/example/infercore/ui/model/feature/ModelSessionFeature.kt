@@ -4,6 +4,7 @@ import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.DataResult
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class ModelSessionState(
     val modelPath: String = "",
@@ -35,6 +37,13 @@ class ModelSessionFeature(
     private val dispatchers: DispatcherProvider,
     private val logger: Logger
 ) {
+    companion object {
+        private val TOOL_CALLING_MODEL_REGEX = Regex(
+            pattern = "(function[_\\s-]*gemma|gemma[_\\s-]*mobile[_\\s-]*actions)",
+            option = RegexOption.IGNORE_CASE
+        )
+    }
+
     private val _state = MutableStateFlow(ModelSessionState())
     val state: StateFlow<ModelSessionState> = _state.asStateFlow()
 
@@ -98,15 +107,33 @@ class ModelSessionFeature(
 
         _state.update { it.copy(modelError = null) }
         scope.launch(dispatchers.io) {
+            val inferenceMode = resolveInferenceMode(current)
             val result = loadModel(
                 BackendConfig(
                     modelPath = current.modelPath,
-                    backendType = current.backendType
+                    backendType = current.backendType,
+                    inferenceMode = inferenceMode
                 )
             )
             if (result is InferenceResult.Failure) {
                 logger.e("Model load failed: ${result.error.message}")
             }
+        }
+    }
+
+    // TODO: Inference model detection shouldn't be based on model name, maybe add some toggle?
+    private fun resolveInferenceMode(current: ModelSessionState): InferenceMode {
+        val selectedModelName =
+            current.localModels.firstOrNull { it.path == current.modelPath }?.name
+                ?: File(current.modelPath).nameWithoutExtension
+
+        val normalizedModelName =
+            selectedModelName.trim().substringBeforeLast('.', selectedModelName.trim())
+
+        return if (TOOL_CALLING_MODEL_REGEX.containsMatchIn(normalizedModelName)) {
+            InferenceMode.TOOL_CALLING
+        } else {
+            InferenceMode.CHAT
         }
     }
 

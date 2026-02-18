@@ -15,7 +15,8 @@ extern "C" {
 JNIEXPORT jint JNICALL
 Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(JNIEnv *env, jobject,
                                                                              jstring path,
-                                                                             jint backendId) {
+                                                                             jint backendId,
+                                                                             jboolean toolCallingMode) {
 
     if (!env || !path) {
         return (jint) BackendStatus::ERROR_UNKNOWN;
@@ -39,6 +40,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(JNI
         mc.model_path = c_path;
 
         LlmCtxConfig cc;
+        cc.inference_mode = toolCallingMode ? InferenceMode::TOOL_CALLING : InferenceMode::CHAT;
         status = g_llm_engine->LoadModel(mc, cc);
     } else {
         status = BackendStatus::ERROR_UNSUPPORTED_BACKEND;

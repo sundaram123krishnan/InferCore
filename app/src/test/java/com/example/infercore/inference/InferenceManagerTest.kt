@@ -5,6 +5,7 @@ import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.GenerationEvent
 import com.example.infercore.domain.inference.InferenceError
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.nativebridge.NativeInferenceEngine
@@ -54,6 +55,24 @@ class InferenceManagerTest {
         assertEquals(1, engine.unloadCalls)
     }
 
+    @Test
+    fun loadBackend_toolCallingModeStillMarksReady() = runTest {
+        val engine = FakeEngine(loadStatus = NativeStatus.OK)
+        val gateway = NativeInferenceGateway(engine, FakeLogger())
+
+        val result = gateway.load(
+            BackendConfig(
+                modelPath = "/tmp/model.gguf",
+                backendType = BackendType.LLAMA,
+                inferenceMode = InferenceMode.TOOL_CALLING
+            )
+        )
+
+        assertTrue(result is InferenceResult.Success)
+        assertTrue(gateway.state.value is InferenceState.Ready)
+        assertEquals(InferenceMode.TOOL_CALLING, engine.lastLoadMode)
+    }
+
     private class FakeEngine(
         var loadStatus: NativeStatus = NativeStatus.OK,
         var generateStatus: NativeStatus = NativeStatus.OK,
@@ -62,9 +81,15 @@ class InferenceManagerTest {
         var loadCalls: Int = 0
         var unloadCalls: Int = 0
         var generateCalls: Int = 0
+        var lastLoadMode: InferenceMode = InferenceMode.CHAT
 
-        override fun loadBackend(path: String, backendType: BackendType): NativeStatus {
+        override fun loadBackend(
+            path: String,
+            backendType: BackendType,
+            inferenceMode: InferenceMode
+        ): NativeStatus {
             loadCalls += 1
+            lastLoadMode = inferenceMode
             return loadStatus
         }
 

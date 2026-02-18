@@ -54,7 +54,7 @@ class NativeInferenceGateway(
         _state.value = InferenceState.Loading
         logger.i("Loading ${config.backendType.displayName} backend from ${config.modelPath}")
         val status = withContext(dispatcher) {
-            engine.loadBackend(config.modelPath, config.backendType)
+            engine.loadBackend(config.modelPath, config.backendType, config.inferenceMode)
         }
         return status.toInferenceResult().also { result ->
             when (result) {
