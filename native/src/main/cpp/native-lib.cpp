@@ -30,6 +30,9 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(JNI
 
     const char *c_path = env->GetStringUTFChars(path, nullptr);
     if (!c_path) {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
         return (jint) BackendStatus::ERROR_UNKNOWN;
     }
 
@@ -56,9 +59,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNativ
                                                                                   jstring jPrompt,
                                                                                   jobject callback) {
 
-    if (!env || !jPrompt || !callback) {
-        return (jint) BackendStatus::ERROR_UNKNOWN;
-    }
+    if (!env || !jPrompt || !callback) return (jint) BackendStatus::ERROR_UNKNOWN;
 
     std::unique_lock<std::mutex> lock(g_engine_mutex);
     if (!g_llm_engine || !g_llm_engine->IsLoaded()) {
@@ -67,72 +68,48 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNativ
 
     const char *prompt = env->GetStringUTFChars(jPrompt, nullptr);
     if (!prompt) {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
         return (jint) BackendStatus::ERROR_UNKNOWN;
     }
-
     std::string std_prompt(prompt);
+    env->ReleaseStringUTFChars(jPrompt, prompt);
 
     jclass cbClass = env->GetObjectClass(callback);
     if (!cbClass) {
-        env->ReleaseStringUTFChars(jPrompt, prompt);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
         return (jint) BackendStatus::ERROR_UNKNOWN;
     }
 
-    jmethodID onTokenMethod =
-            env->GetMethodID(cbClass, "onToken", "(Ljava/lang/String;)V");
+    jmethodID onTokenMethod = env->GetMethodID(cbClass, "onToken", "(Ljava/lang/String;)V");
+    env->DeleteLocalRef(cbClass);
+
     if (!onTokenMethod) {
-        env->DeleteLocalRef(cbClass);
-        env->ReleaseStringUTFChars(jPrompt, prompt);
-        return (jint) BackendStatus::ERROR_UNKNOWN;
-    }
-
-    jobject globalCallback = env->NewGlobalRef(callback);
-    if (!globalCallback) {
-        env->DeleteLocalRef(cbClass);
-        env->ReleaseStringUTFChars(jPrompt, prompt);
-        return (jint) BackendStatus::ERROR_UNKNOWN;
-    }
-
-    JavaVM *jvm = nullptr;
-    env->GetJavaVM(&jvm);
-    if (!jvm) {
-        env->DeleteGlobalRef(globalCallback);
-        env->DeleteLocalRef(cbClass);
-        env->ReleaseStringUTFChars(jPrompt, prompt);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
         return (jint) BackendStatus::ERROR_UNKNOWN;
     }
 
     std::function<void(const std::string &)> callback_wrapper =
-            [jvm, globalCallback, onTokenMethod](const std::string &text) {
-                JNIEnv *thread_env = nullptr;
-                bool attached = false;
-
-                if (jvm->GetEnv((void **) &thread_env, JNI_VERSION_1_6) == JNI_EDETACHED) {
-                    if (jvm->AttachCurrentThread(&thread_env, nullptr) != 0) {
-                        return;
-                    }
-                    attached = true;
-                }
-
-                if (!thread_env) return;
-
-                jstring jText = thread_env->NewStringUTF(text.c_str());
+            [env, callback, onTokenMethod](const std::string &text) {
+                jstring jText = env->NewStringUTF(text.c_str());
                 if (jText) {
-                    thread_env->CallVoidMethod(globalCallback, onTokenMethod, jText);
-                    thread_env->DeleteLocalRef(jText);
-                    thread_env->ExceptionClear();
-                }
-
-                if (attached) {
-                    jvm->DetachCurrentThread();
+                    env->CallVoidMethod(callback, onTokenMethod, jText);
+                    env->DeleteLocalRef(jText);
+                    if (env->ExceptionCheck()) {
+                        env->ExceptionClear();
+                    }
+                } else if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
                 }
             };
 
     BackendStatus status = g_llm_engine->Chat(std_prompt, callback_wrapper);
 
-    env->DeleteGlobalRef(globalCallback);
-    env->DeleteLocalRef(cbClass);
-    env->ReleaseStringUTFChars(jPrompt, prompt);
     return (jint) status;
 }
 

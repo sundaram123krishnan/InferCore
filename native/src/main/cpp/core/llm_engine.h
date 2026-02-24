@@ -9,6 +9,7 @@
 #include <vector>
 #include <functional>
 #include <atomic>
+#include <cstddef>
 
 enum class InferenceMode {
     CHAT = 0,
@@ -64,7 +65,10 @@ private:
     llama_batch batch_ = {0};
     std::vector<common_chat_msg> chat_msgs_;
     std::vector<llama_token> prompt_tokens_;
+    std::vector<llama_token> custom_stop_ids_;
     std::string system_prompt_;
+    std::string chat_system_prompt_;
+    std::string tool_system_prompt_;
     std::string utf8_cache_;
     InferenceMode inference_mode_ = InferenceMode::CHAT;
 
@@ -74,6 +78,7 @@ private:
     int batch_capacity_ = 0;
     int system_prompt_tokens_ = 0;
     int max_gen_tokens_ = 0;
+    int utf8_expected_continuations_ = 0;
 
     bool PrefillSystemPrompt();
 
@@ -92,7 +97,16 @@ private:
     [[nodiscard]] const char *GetSystemRole() const;
 
     void RewindToSystemPrompt();
-    static bool IsValidUtf8(const char *string);
+    void RefreshCustomStopIds();
+    [[nodiscard]] bool IsCustomStopToken(llama_token token) const;
+    [[nodiscard]] bool IsStopToken(const struct llama_vocab *vocab, llama_token token) const;
+
+    void ResetUtf8Accumulator();
+    bool ConsumeUtf8Bytes(const char *bytes, size_t len);
+    void AppendPieceAndEmitIfValid(const std::string &piece, std::string &response_text,
+                                   const std::function<void(const std::string &)> &callback);
+    void FlushUtf8Accumulator(std::string &response_text,
+                              const std::function<void(const std::string &)> &callback);
 };
 
 #endif
