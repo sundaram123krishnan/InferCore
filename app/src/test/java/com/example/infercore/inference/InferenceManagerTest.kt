@@ -10,6 +10,7 @@ import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.nativebridge.NativeInferenceEngine
 import com.example.infercore.nativebridge.NativeInferenceGateway
+import com.example.infercore.nativebridge.status.NativeEngineState
 import com.example.infercore.nativebridge.status.NativeStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -86,10 +87,17 @@ class InferenceManagerTest {
         override fun loadBackend(
             path: String,
             backendType: BackendType,
-            inferenceMode: InferenceMode
+            inferenceMode: InferenceMode,
+            callback: NativeInferenceEngine.LoadStateCallback?
         ): NativeStatus {
             loadCalls += 1
             lastLoadMode = inferenceMode
+            if (loadStatus == NativeStatus.OK) {
+                callback?.onStateChanged(NativeEngineState.LOADING.code, NativeStatus.OK.code)
+                callback?.onStateChanged(NativeEngineState.READY.code, NativeStatus.OK.code)
+            } else {
+                callback?.onStateChanged(NativeEngineState.ERROR.code, loadStatus.code)
+            }
             return loadStatus
         }
 
@@ -97,6 +105,8 @@ class InferenceManagerTest {
             generateCalls += 1
             return generateStatus
         }
+
+        override fun prefillDraft(prompt: String): NativeStatus = NativeStatus.OK
 
         override fun cancel(): NativeStatus = NativeStatus.OK
 

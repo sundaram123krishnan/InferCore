@@ -72,6 +72,10 @@ class ModelViewModelTest {
             return InferenceResult.Success(Unit)
         }
 
+        override suspend fun prefillDraft(prompt: String): InferenceResult<Unit> {
+            return InferenceResult.Success(Unit)
+        }
+
         override fun generateStream(prompt: String) = kotlinx.coroutines.flow.flow {
             emit(GenerationEvent.Completed)
         }
