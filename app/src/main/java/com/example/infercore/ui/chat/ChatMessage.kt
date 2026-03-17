@@ -9,4 +9,8 @@ enum class ChatRole {
 data class ChatMessage(
     val role: ChatRole,
     val content: String
-)
+) {
+    companion object {
+        const val AssistantThinkingPlaceholder = "<assistant_thinking>"
+    }
+}

@@ -8,6 +8,8 @@ import com.example.infercore.domain.inference.InferenceGateway
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.usecase.chat.GenerateChatResponseUseCase
 import com.example.infercore.domain.usecase.chat.ObserveChatInferenceStateUseCase
+import com.example.infercore.domain.usecase.chat.PrefillDraftPromptUseCase
+import com.example.infercore.ui.chat.feature.ChatDraftPrefillFeature
 import com.example.infercore.ui.chat.feature.ChatGenerationFeature
 import com.example.infercore.ui.chat.feature.ChatHistoryFeature
 import com.example.infercore.ui.chat.feature.ChatInferenceFeature
@@ -37,6 +39,11 @@ class ChatViewModel @Inject constructor(
         dispatchers = dispatchers,
         logger = logger
     )
+    private val draftPrefillFeature = ChatDraftPrefillFeature(
+        prefillDraftPrompt = PrefillDraftPromptUseCase(inferenceGateway),
+        dispatchers = dispatchers,
+        logger = logger
+    )
 
     val uiState: StateFlow<ChatUiState> = combine(
         inputFeature.state,
@@ -62,10 +69,12 @@ class ChatViewModel @Inject constructor(
 
     init {
         inferenceFeature.bind(viewModelScope)
+        draftPrefillFeature.bind(viewModelScope)
     }
 
     fun updateInputText(text: String) {
         inputFeature.updateInputText(text)
+        draftPrefillFeature.onInputTextChanged(text.trim())
     }
 
     fun sendMessage() {
@@ -75,6 +84,7 @@ class ChatViewModel @Inject constructor(
             return
         }
 
+        draftPrefillFeature.onSendTriggered()
         val assistantIndex = historyFeature.appendUserMessageWithAssistantPlaceholder(messageText)
         inputFeature.clearInput()
         inferenceFeature.clearError()
@@ -86,6 +96,7 @@ class ChatViewModel @Inject constructor(
                 historyFeature.updateAssistantMessage(assistantIndex, text)
             },
             onFailure = { error ->
+                historyFeature.updateAssistantMessage(assistantIndex, "")
                 inferenceFeature.setError(error)
             }
         )
