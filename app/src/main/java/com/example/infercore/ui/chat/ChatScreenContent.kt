@@ -21,11 +21,18 @@ internal fun ChatScreenContent(
     onSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val thinkingAssistantIndex = state.messages.indexOfLast { message ->
+        message.role == ChatRole.Assistant &&
+            message.content == ChatMessage.AssistantThinkingPlaceholder
+    }
+    val hasPendingAssistant = thinkingAssistantIndex >= 0
+
     Column(modifier = modifier.fillMaxWidth()) {
         Spacer(Modifier.height(16.dp))
         ChatMessagesList(
             messages = state.messages,
             listState = listState,
+            thinkingAssistantIndex = if (hasPendingAssistant) thinkingAssistantIndex else -1,
             tokens = tokens,
             modifier = Modifier.weight(1f)
         )
@@ -36,6 +43,7 @@ internal fun ChatScreenContent(
         ChatInputBar(
             inputText = state.inputText,
             inferenceState = state.inferenceState,
+            hasPendingAssistantPlaceholder = hasPendingAssistant,
             onInputChange = onInputChange,
             onSend = onSend,
             tokens = tokens,
