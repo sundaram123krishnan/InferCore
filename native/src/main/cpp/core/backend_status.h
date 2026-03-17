@@ -19,6 +19,8 @@ enum class BackendStatus {
     ERROR_GENERATION_FAILED = 10,
     ERROR_UNSUPPORTED_BACKEND = 11,
     ERROR_CANCELLED = 12,
+    ERROR_BUSY = 13,
+    ERROR_INVALID_MODEL_FORMAT = 14,
     ERROR_UNKNOWN [[maybe_unused]] = 99
 };
 

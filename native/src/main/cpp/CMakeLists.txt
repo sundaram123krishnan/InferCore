@@ -31,6 +31,9 @@ add_subdirectory(${SD_DIR} sd_build)
 add_library(infercore SHARED
         native-lib.cpp
         core/llm_engine.cpp
+        core/llm_engine_internal.cpp
+        core/token_utils.cpp
+        core/android_cpu_affinity.cpp
         core/prompt_templates.cpp
         core/sd_engine.cpp
         core/prompt_templates.cpp
