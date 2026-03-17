@@ -10,10 +10,22 @@
 #include <functional>
 #include <atomic>
 #include <cstddef>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <thread>
 
 enum class InferenceMode {
     CHAT = 0,
     TOOL_CALLING = 1
+};
+
+enum class EngineState {
+    UNINITIALIZED = 0,
+    LOADING = 1,
+    PREFILLING = 2,
+    READY = 3,
+    ERROR = 4
 };
 
 struct LlmModelConfig {
@@ -21,12 +33,16 @@ struct LlmModelConfig {
     bool use_gpu = true;
     bool use_mmap = true;
     bool use_mlock = false;
+    bool check_tensors = false;
+    int op_offload_min_batch = 24;
 };
 
 struct LlmCtxConfig {
     int n_ctx = 1024;
     int n_threads = 4;
-    int batch_size = 256;
+    int batch_size = 512;
+    int ubatch_size = 256;
+    bool use_quantized_kv_cache = true;
     enum llama_flash_attn_type flash_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     int max_gen_tokens = 1024;
     float temperature = 1.0f;
@@ -40,18 +56,31 @@ struct LlmCtxConfig {
 
 class LlmEngine {
 public:
+    using StateListener = std::function<void(EngineState, BackendStatus)>;
+
     LlmEngine();
 
     ~LlmEngine();
 
     BackendStatus LoadModel(const LlmModelConfig &mc, const LlmCtxConfig &cc);
 
+    BackendStatus PrefillSystemPrompt();
+
+    BackendStatus LoadModelAsync(const LlmModelConfig &mc, const LlmCtxConfig &cc,
+                                 StateListener listener = nullptr);
+
     void UnloadModel();
 
     [[nodiscard]] bool IsLoaded() const;
 
+    [[nodiscard]] bool IsReady() const;
+
+    [[nodiscard]] EngineState GetState() const;
+
     BackendStatus
     Chat(const std::string &user_input, std::function<void(const std::string &)> callback);
+
+    BackendStatus PrefillDraft(const std::string &draft_input);
 
     void ResetChat();
 
@@ -66,6 +95,8 @@ private:
     std::vector<common_chat_msg> chat_msgs_;
     std::vector<llama_token> prompt_tokens_;
     std::vector<llama_token> custom_stop_ids_;
+    std::vector<int> generation_core_ids_;
+    std::vector<int> prefill_core_ids_;
     std::string system_prompt_;
     std::string chat_system_prompt_;
     std::string tool_system_prompt_;
@@ -74,13 +105,51 @@ private:
 
     bool system_prefilled_ = false;
     std::atomic<bool> cancel_requested_{false};
+    ggml_threadpool_t threadpool_generation_ = nullptr;
+    ggml_threadpool_t threadpool_prefill_ = nullptr;
     int n_past_ = 0;
     int batch_capacity_ = 0;
     int system_prompt_tokens_ = 0;
     int max_gen_tokens_ = 0;
     int utf8_expected_continuations_ = 0;
+    int generation_thread_count_ = 4;
+    int prefill_thread_count_ = 2;
 
-    bool PrefillSystemPrompt();
+    mutable std::mutex engine_mutex_;
+    mutable std::mutex state_mutex_;
+    std::condition_variable state_cv_;
+    std::unique_ptr<std::thread> load_thread_;
+    StateListener state_listener_;
+    EngineState state_ = EngineState::UNINITIALIZED;
+    BackendStatus last_status_ = BackendStatus::ERROR_NOT_INITIALIZED;
+    std::string pending_user_input_;
+    std::atomic<bool> is_ready_{false};
+    std::atomic<bool> abort_work_{false};
+    bool is_background_prefill_ = false;
+    bool draft_active_ = false;
+    int draft_start_n_past_ = 0;
+    std::string draft_input_;
+    std::vector<llama_token> draft_tokens_;
+
+    void SetState(EngineState state, BackendStatus status);
+    void AbortAndJoinLoadThread();
+    void ReleaseResourcesLocked();
+    void ResetChatLocked();
+    BackendStatus InitializeModelAndContextLocked(const LlmModelConfig &mc,
+                                                  const LlmCtxConfig &cc);
+    BackendStatus InitializeBatchLocked(const LlmCtxConfig &cc);
+    BackendStatus InitializeCpuThreadpoolsLocked();
+    BackendStatus InitializePromptsAndTemplatesLocked(const LlmCtxConfig &cc);
+    BackendStatus InitializeSamplerLocked(const LlmCtxConfig &cc);
+    void ApplyGenerationThreadingLocked();
+    void ApplyPrefillThreadingLocked();
+    BackendStatus PrefillDraftLocked(const std::string &draft_input);
+    BackendStatus WaitUntilReadyForChat(const std::string &user_input,
+                                        std::string &effective_input);
+    bool PrefillSystemPromptLocked();
+    void ClearDraftLocked();
+    bool RollbackDraftToPositionLocked(int target_n_past);
+    bool BuildDraftTokensLocked(const std::string &draft_input, std::vector<llama_token> &tokens_out);
 
     bool EnsureContextCapacity(int incoming_tokens);
 

@@ -2,6 +2,7 @@ package com.example.infercore.nativebridge
 
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.InferenceMode
+import com.example.infercore.nativebridge.NativeInferenceEngine.LoadStateCallback
 import com.example.infercore.nativebridge.status.NativeStatus
 
 class JniInferenceEngine : NativeInferenceEngine {
@@ -18,10 +19,11 @@ class JniInferenceEngine : NativeInferenceEngine {
     override fun loadBackend(
         path: String,
         backendType: BackendType,
-        inferenceMode: InferenceMode
+        inferenceMode: InferenceMode,
+        callback: LoadStateCallback?
     ): NativeStatus {
         val isToolCalling = inferenceMode == InferenceMode.TOOL_CALLING
-        val statusCode = loadBackendNative(path, backendType.id, isToolCalling)
+        val statusCode = loadBackendNative(path, backendType.id, isToolCalling, callback)
         return NativeStatus.fromCode(statusCode)
     }
 
@@ -30,6 +32,14 @@ class JniInferenceEngine : NativeInferenceEngine {
             val listener = GenerateCallback { token -> callback(token) }
             val statusCode = generateResponseNative(prompt, listener)
             NativeStatus.fromCode(statusCode)
+        } catch (_: Throwable) {
+            NativeStatus.ERROR_UNKNOWN
+        }
+    }
+
+    override fun prefillDraft(prompt: String): NativeStatus {
+        return try {
+            NativeStatus.fromCode(prefillDraftNative(prompt))
         } catch (_: Throwable) {
             NativeStatus.ERROR_UNKNOWN
         }
@@ -47,9 +57,11 @@ class JniInferenceEngine : NativeInferenceEngine {
     private external fun loadBackendNative(
         path: String,
         backendId: Int,
-        toolCallingMode: Boolean
+        toolCallingMode: Boolean,
+        callback: LoadStateCallback?
     ): Int
 
+    private external fun prefillDraftNative(prompt: String): Int
     private external fun generateResponseNative(prompt: String, callback: GenerateCallback): Int
     private external fun cancelNative(): Int
     private external fun unloadNative(): Int

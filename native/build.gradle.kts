@@ -11,15 +11,21 @@ android {
 
         externalNativeBuild {
             cmake {
-                cppFlags("-ffast-math", "-fno-finite-math-only", "-DNDEBUG", "-flto")
+                val armArch = "armv9.2-a+dotprod+fp16"
+                cFlags("-O3", "-march=$armArch", "-ffast-math", "-fno-finite-math-only", "-DNDEBUG", "-flto")
+                cppFlags("-O3", "-march=$armArch", "-ffast-math", "-fno-finite-math-only", "-DNDEBUG", "-flto")
                 arguments(
                     "-DANDROID_STL=c++_shared",
                     "-DGGML_VULKAN=ON",
                     "-DGGML_NATIVE=OFF",
+                    "-DGGML_CPU_ARM_ARCH=$armArch",
+                    "-DGGML_OPENMP=OFF",
+                    "-DGGML_LLAMAFILE=OFF",
                     "-DGGML_BUILD_TESTS=OFF",
                     "-DGGML_BUILD_EXAMPLES=OFF",
                     "-DANDROID_PLATFORM=android-29",
                     "-DCMAKE_BUILD_TYPE=RELEASE",
+                    "-DGGML_LTO=ON",
                     "-DGGML_BUILD_SERVER=OFF"
                 )
             }

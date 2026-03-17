@@ -18,6 +18,8 @@ enum class NativeStatus(
     ERROR_GENERATION_FAILED(10, "Token generation failed."),
     ERROR_UNSUPPORTED_BACKEND(11, "Backend is not supported in this build."),
     ERROR_CANCELLED(12, "Generation was cancelled."),
+    ERROR_BUSY(13, "Engine is still loading or prefilling."),
+    ERROR_INVALID_MODEL_FORMAT(14, "Model file must have a .gguf extension."),
     ERROR_UNKNOWN(99, "An unknown internal error occurred.");
 
     companion object {

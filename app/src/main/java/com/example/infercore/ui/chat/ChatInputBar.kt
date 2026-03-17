@@ -43,13 +43,14 @@ import com.example.infercore.ui.theme.SurfaceContainerLowestDark
 fun ChatInputBar(
     inputText: String,
     inferenceState: InferenceState,
+    hasPendingAssistantPlaceholder: Boolean,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     tokens: ChatScreenTokens,
     modifier: Modifier = Modifier
 ) {
-    val isGenerating = inferenceState is InferenceState.Generating
-    val isEnabled = inferenceState is InferenceState.Ready
+    val isGenerating = inferenceState is InferenceState.Generating || hasPendingAssistantPlaceholder
+    val isEnabled = inferenceState is InferenceState.Ready && !hasPendingAssistantPlaceholder
     val borderColor = OutlineVariantDark.copy(alpha = 0.3f)
     Surface(
         tonalElevation = 0.dp,

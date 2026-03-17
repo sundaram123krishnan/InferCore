@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 internal fun ChatMessagesList(
     messages: List<ChatMessage>,
     listState: LazyListState,
+    thinkingAssistantIndex: Int,
     tokens: ChatScreenTokens,
     modifier: Modifier = Modifier
 ) {
@@ -21,9 +22,13 @@ internal fun ChatMessagesList(
         contentPadding = tokens.listContentPadding,
         verticalArrangement = Arrangement.spacedBy(tokens.messageSpacing)
     ) {
-        itemsIndexed(messages) { _, message ->
+        itemsIndexed(messages) { index, message ->
             if (message.role != ChatRole.System) {
-                ChatBubble(message, tokens)
+                ChatBubble(
+                    message = message,
+                    tokens = tokens,
+                    isThinking = index == thinkingAssistantIndex
+                )
             }
         }
     }

@@ -1,87 +1,249 @@
 #include "llm_engine.h"
+#include "android_cpu_affinity.h"
+#include "llm_engine_internal.h"
 #include "prompt_templates.h"
+#include "token_utils.h"
 #include <algorithm>
-#include <array>
+#include <chrono>
+#include <cctype>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
+#include <utility>
 #include "ggml.h"
-
-namespace {
-    constexpr int kOverflowHeadroom = 8;
-    constexpr std::array<const char *, 4> kFunctionGemmaStopTokens = {
-            "<end_of_turn>",
-            "<end_function_call>",
-            "<start_function_response>",
-            "<end_function_response>",
-    };
-
-    bool kv_seq_rm(struct llama_context *ctx, llama_seq_id seq_id, llama_pos p0, llama_pos p1) {
-        if (!ctx) {
-            return false;
-        }
-
-        llama_memory_t mem = llama_get_memory(ctx);
-        if (!mem) {
-            return false;
-        }
-
-        return llama_memory_seq_rm(mem, seq_id, p0, p1);
-    }
-}
 
 LlmEngine::LlmEngine() = default;
 
-LlmEngine::~LlmEngine() { UnloadModel(); }
-
-BackendStatus LlmEngine::LoadModel(const LlmModelConfig &mc, const LlmCtxConfig &cc) {
+LlmEngine::~LlmEngine() {
     UnloadModel();
-    if (!std::filesystem::exists(mc.model_path)) return BackendStatus::ERROR_FILE_NOT_FOUND;
+}
+
+void LlmEngine::SetState(const EngineState state, const BackendStatus status) {
+    StateListener listener;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (!llm_engine_internal::IsValidStateTransition(state_, state)) {
+            return;
+        }
+
+        state_ = state;
+        last_status_ = status;
+        is_ready_.store(state == EngineState::READY);
+        listener = state_listener_;
+
+        if (state == EngineState::READY || state == EngineState::ERROR ||
+            state == EngineState::UNINITIALIZED) {
+            state_listener_ = nullptr;
+        }
+    }
+    state_cv_.notify_all();
+    if (listener) {
+        listener(state, status);
+    }
+}
+
+void LlmEngine::AbortAndJoinLoadThread() {
+    abort_work_.store(true);
+
+    if (load_thread_ && load_thread_->joinable()) {
+        if (load_thread_->get_id() != std::this_thread::get_id()) {
+            load_thread_->join();
+            load_thread_.reset();
+        }
+    } else {
+        load_thread_.reset();
+    }
+
+    abort_work_.store(false);
+}
+
+void LlmEngine::ReleaseResourcesLocked() {
+    sampler_.reset();
+    chat_templates_.reset();
+
+    if (ctx_) {
+        llama_detach_threadpool(ctx_);
+    }
+    if (threadpool_prefill_) {
+        ggml_threadpool_free(threadpool_prefill_);
+        threadpool_prefill_ = nullptr;
+    }
+    if (threadpool_generation_) {
+        ggml_threadpool_free(threadpool_generation_);
+        threadpool_generation_ = nullptr;
+    }
+
+    if (ctx_) {
+        llama_free(ctx_);
+        ctx_ = nullptr;
+    }
+    if (model_) {
+        llama_model_free(model_);
+        model_ = nullptr;
+    }
+    if (batch_.token) {
+        llama_batch_free(batch_);
+    }
+    batch_ = {0};
+
+    chat_msgs_.clear();
+    prompt_tokens_.clear();
+    custom_stop_ids_.clear();
+    generation_core_ids_.clear();
+    prefill_core_ids_.clear();
+    system_prompt_.clear();
+    chat_system_prompt_.clear();
+    tool_system_prompt_.clear();
+    utf8_cache_.clear();
+    inference_mode_ = InferenceMode::CHAT;
+    n_past_ = 0;
+    batch_capacity_ = 0;
+    system_prompt_tokens_ = 0;
+    system_prefilled_ = false;
+    max_gen_tokens_ = 0;
+    utf8_expected_continuations_ = 0;
+    generation_thread_count_ = llm_engine_internal::kDefaultGenerationThreadCount;
+    prefill_thread_count_ = llm_engine_internal::kDefaultPrefillThreadCount;
+    cancel_requested_.store(false);
+    ClearDraftLocked();
+
+    llama_backend_free();
+}
+
+void LlmEngine::ResetChatLocked() {
+    chat_msgs_.clear();
+    prompt_tokens_.clear();
+    ResetUtf8Accumulator();
+    n_past_ = 0;
+    system_prompt_tokens_ = 0;
+    system_prefilled_ = false;
+    cancel_requested_.store(false);
+
+    if (sampler_) {
+        common_sampler_reset(sampler_.get());
+    }
+
+    if (ctx_) {
+        llama_memory_t mem = llama_get_memory(ctx_);
+        if (mem) {
+            llama_memory_clear(mem, false);
+        }
+    }
+
+    ClearDraftLocked();
+}
+
+BackendStatus LlmEngine::InitializeModelAndContextLocked(const LlmModelConfig &mc,
+                                                         const LlmCtxConfig &cc) {
+    if (!std::filesystem::exists(mc.model_path)) {
+        return BackendStatus::ERROR_FILE_NOT_FOUND;
+    }
+    std::string extension = std::filesystem::path(mc.model_path).extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (extension != ".gguf") {
+        return BackendStatus::ERROR_INVALID_MODEL_FORMAT;
+    }
 
     try {
         ggml_backend_load_all();
-    } catch (...) {}
+    } catch (const std::exception &) {
+        return BackendStatus::ERROR_BACKEND_INIT_FAILED;
+    } catch (...) {
+        return BackendStatus::ERROR_BACKEND_INIT_FAILED;
+    }
 
     llama_model_params mparams = llama_model_default_params();
     mparams.n_gpu_layers = mc.use_gpu ? 999 : 0;
     mparams.use_mmap = mc.use_mmap;
     mparams.use_mlock = mc.use_mlock;
+    mparams.check_tensors = mc.check_tensors; // disabled by default
 
     model_ = llama_model_load_from_file(mc.model_path.c_str(), mparams);
     if (!model_) {
-        UnloadModel();
         return BackendStatus::ERROR_MODEL_LOAD_FAILED;
     }
 
+    generation_thread_count_ = llm_engine_internal::ResolveGenerationThreadCount(cc.n_threads);
+    prefill_thread_count_ = llm_engine_internal::ResolvePrefillThreadCount(
+            generation_thread_count_);
+
+    const int configured_batch_size = llm_engine_internal::ResolveBatchSize(cc.batch_size);
+    const int configured_ubatch_size = llm_engine_internal::ResolveUBatchSize(configured_batch_size,
+                                                                              cc.ubatch_size);
+
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = cc.n_ctx;
-    cparams.n_batch = cc.batch_size;
-    cparams.n_threads = std::max(1, cc.n_threads);
-    cparams.n_threads_batch = std::max(1, cc.n_threads);
+    cparams.n_batch = configured_batch_size;
+    cparams.n_ubatch = configured_ubatch_size;
+    cparams.n_threads = generation_thread_count_;
+    cparams.n_threads_batch = generation_thread_count_;
     cparams.flash_attn_type = cc.flash_type;
-    cparams.op_offload = true;
+    cparams.op_offload = true; // move the computations to accelerated hardware
     cparams.offload_kqv = true;
 
     ctx_ = llama_init_from_model(model_, cparams);
     if (!ctx_) {
-        UnloadModel();
         return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
     }
 
-    batch_capacity_ = std::max(1, cc.batch_size);
+    return BackendStatus::OK;
+}
+
+BackendStatus LlmEngine::InitializeBatchLocked(const LlmCtxConfig &cc) {
+    batch_capacity_ = llm_engine_internal::ResolveBatchSize(cc.batch_size);
     batch_ = llama_batch_init(batch_capacity_, 0, 1);
     if (!batch_.token) {
-        UnloadModel();
+        return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
+    }
+    return BackendStatus::OK;
+}
+
+BackendStatus LlmEngine::InitializeCpuThreadpoolsLocked() {
+    std::vector<int> ordered_cores = android_cpu_affinity::DetectCoresByMaxFrequency();
+    if (ordered_cores.empty()) {
+        ordered_cores.push_back(0);
+    }
+
+    generation_core_ids_ = llm_engine_internal::SelectTopCores(ordered_cores,
+                                                               generation_thread_count_);
+    prefill_core_ids_ = llm_engine_internal::SelectTopCores(ordered_cores, prefill_thread_count_);
+    if (prefill_core_ids_.empty()) {
+        prefill_core_ids_ = generation_core_ids_;
+    }
+
+    threadpool_generation_ = llm_engine_internal::CreateThreadpoolForCores(
+            generation_thread_count_,
+            generation_core_ids_,
+            false,
+            llm_engine_internal::kGenerationPollLevel);
+
+    threadpool_prefill_ = llm_engine_internal::CreateThreadpoolForCores(
+            prefill_thread_count_,
+            prefill_core_ids_,
+            true,
+            llm_engine_internal::kPrefillPollLevel);
+
+    if (!threadpool_generation_ || !threadpool_prefill_) {
         return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
     }
 
+    ApplyGenerationThreadingLocked();
+    return BackendStatus::OK;
+}
+
+BackendStatus LlmEngine::InitializePromptsAndTemplatesLocked(const LlmCtxConfig &cc) {
     inference_mode_ = cc.inference_mode;
     max_gen_tokens_ = cc.max_gen_tokens;
-    chat_system_prompt_ = cc.system_prompt.empty()
-                          ? prompt_templates::DefaultSystemPrompt()
-                          : cc.system_prompt;
-    tool_system_prompt_ = cc.system_prompt.empty()
-                          ? prompt_templates::FunctionGemmaDeveloperPrompt()
-                          : cc.system_prompt;
+
+    if (cc.system_prompt.empty()) {
+        chat_system_prompt_ = prompt_templates::DefaultSystemPrompt();
+        tool_system_prompt_ = prompt_templates::FunctionGemmaDeveloperPrompt();
+    } else {
+        chat_system_prompt_ = cc.system_prompt;
+        tool_system_prompt_ = cc.system_prompt;
+    }
+
     system_prompt_ = inference_mode_ == InferenceMode::TOOL_CALLING
                      ? tool_system_prompt_
                      : chat_system_prompt_;
@@ -92,13 +254,17 @@ BackendStatus LlmEngine::LoadModel(const LlmModelConfig &mc, const LlmCtxConfig 
             : "";
     chat_templates_ = common_chat_templates_init(model_, chat_template_override);
     if (!chat_templates_) {
-        UnloadModel();
         return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
     }
 
+    return BackendStatus::OK;
+}
+
+BackendStatus LlmEngine::InitializeSamplerLocked(const LlmCtxConfig &cc) {
     common_params_sampling sparams;
     const bool is_tool_calling = inference_mode_ == InferenceMode::TOOL_CALLING;
-    // Google recommends some specific settings for functionGemma for better accuracy
+
+    // Google recommends specific settings for functionGemma tool-calling.
     sparams.temp = is_tool_calling ? 0.0f : cc.temperature;
     sparams.top_k = is_tool_calling ? 1 : cc.top_k;
     sparams.top_p = is_tool_calling ? 1.0f : cc.top_p;
@@ -116,84 +282,177 @@ BackendStatus LlmEngine::LoadModel(const LlmModelConfig &mc, const LlmCtxConfig 
 
     sampler_.reset(common_sampler_init(model_, sparams));
     if (!sampler_) {
-        UnloadModel();
         return BackendStatus::ERROR_SAMPLER_NOT_INITIALIZED;
     }
 
-    RefreshCustomStopIds();
+    return BackendStatus::OK;
+}
 
-    ResetChat();
+void LlmEngine::ApplyGenerationThreadingLocked() {
+    if (!ctx_) {
+        return;
+    }
 
-    if (!PrefillSystemPrompt()) {
-        UnloadModel();
-        return BackendStatus::ERROR_SYSTEM_PREFILL_FAILED;
+    if (threadpool_generation_) {
+        llama_attach_threadpool(ctx_, threadpool_generation_, threadpool_generation_);
+    }
+    if (!generation_core_ids_.empty()) {
+        android_cpu_affinity::BindThreadToCores(generation_core_ids_);
+    }
+
+    llama_set_n_threads(ctx_, generation_thread_count_, generation_thread_count_);
+}
+
+void LlmEngine::ApplyPrefillThreadingLocked() {
+    if (!ctx_) {
+        return;
+    }
+
+    if (threadpool_generation_ && threadpool_prefill_) {
+        llama_attach_threadpool(ctx_, threadpool_generation_, threadpool_prefill_);
+    }
+    if (!prefill_core_ids_.empty()) {
+        android_cpu_affinity::BindThreadToCores(prefill_core_ids_);
+    }
+
+    llama_set_n_threads(ctx_, prefill_thread_count_, prefill_thread_count_);
+}
+
+BackendStatus LlmEngine::LoadModel(const LlmModelConfig &mc, const LlmCtxConfig &cc) {
+
+    SetState(EngineState::LOADING, BackendStatus::OK);
+
+    BackendStatus status;
+    {
+        std::lock_guard<std::mutex> lock(engine_mutex_);
+        ReleaseResourcesLocked();
+
+        status = InitializeModelAndContextLocked(mc, cc);
+        if (status == BackendStatus::OK) {
+            status = InitializeBatchLocked(cc);
+        }
+        if (status == BackendStatus::OK) {
+            status = InitializeCpuThreadpoolsLocked();
+        }
+        if (status == BackendStatus::OK) {
+            status = InitializePromptsAndTemplatesLocked(cc);
+        }
+        if (status == BackendStatus::OK) {
+            status = InitializeSamplerLocked(cc);
+        }
+
+        if (status == BackendStatus::OK) {
+            RefreshCustomStopIds();
+            ResetChatLocked();
+        } else {
+            ReleaseResourcesLocked();
+        }
+    }
+
+    if (status != BackendStatus::OK) {
+        SetState(EngineState::ERROR, status);
+    }
+
+    return status;
+}
+
+BackendStatus LlmEngine::PrefillSystemPrompt() {
+    SetState(EngineState::PREFILLING, BackendStatus::OK);
+
+    BackendStatus status = BackendStatus::OK;
+    {
+        std::lock_guard<std::mutex> lock(engine_mutex_);
+        if (!ctx_) {
+            status = BackendStatus::ERROR_NOT_INITIALIZED;
+        } else {
+            is_background_prefill_ = true;
+            ApplyPrefillThreadingLocked();
+        }
+
+        if (status == BackendStatus::OK && !PrefillSystemPromptLocked()) {
+            status = BackendStatus::ERROR_SYSTEM_PREFILL_FAILED;
+        }
+
+        if (ctx_) {
+            ApplyGenerationThreadingLocked();
+        }
+        is_background_prefill_ = false;
+
+        if (status != BackendStatus::OK) {
+            ReleaseResourcesLocked();
+        }
+    }
+
+    if (status == BackendStatus::OK) {
+        SetState(EngineState::READY, BackendStatus::OK);
+    } else {
+        SetState(EngineState::ERROR, status);
+    }
+
+    return status;
+}
+
+BackendStatus LlmEngine::LoadModelAsync(const LlmModelConfig &mc, const LlmCtxConfig &cc,
+                                        StateListener listener) {
+    AbortAndJoinLoadThread();
+
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        state_listener_ = std::move(listener);
+        pending_user_input_.clear();
+    }
+
+    SetState(EngineState::LOADING, BackendStatus::OK);
+
+    try {
+        load_thread_ = std::make_unique<std::thread>([this, mc, cc]() {
+            const BackendStatus load_status = LoadModel(mc, cc);
+            if (load_status != BackendStatus::OK) {
+                return;
+            }
+
+            (void) PrefillSystemPrompt();
+        });
+    } catch (...) {
+        SetState(EngineState::ERROR, BackendStatus::ERROR_BACKEND_INIT_FAILED);
+        return BackendStatus::ERROR_BACKEND_INIT_FAILED;
     }
 
     return BackendStatus::OK;
 }
 
 void LlmEngine::UnloadModel() {
-    sampler_.reset();
-    chat_templates_.reset();
+    cancel_requested_.store(true);
+    AbortAndJoinLoadThread();
 
-    if (ctx_) {
-        llama_free(ctx_);
-        ctx_ = nullptr;
-    }
-    if (model_) {
-        llama_model_free(model_);
-        model_ = nullptr;
-    }
-    if (batch_.token) {
-        llama_batch_free(batch_);
-        batch_.token = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(engine_mutex_);
+        ReleaseResourcesLocked();
     }
 
-    chat_msgs_.clear();
-    prompt_tokens_.clear();
-    custom_stop_ids_.clear();
-    system_prompt_.clear();
-    chat_system_prompt_.clear();
-    tool_system_prompt_.clear();
-    utf8_cache_.clear();
-    inference_mode_ = InferenceMode::CHAT;
-    n_past_ = 0;
-    system_prompt_tokens_ = 0;
-    system_prefilled_ = false;
-    max_gen_tokens_ = 0;
-    utf8_expected_continuations_ = 0;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        pending_user_input_.clear();
+        state_listener_ = nullptr;
+    }
 
-    llama_backend_free();
+    SetState(EngineState::UNINITIALIZED, BackendStatus::OK);
 }
 
 void LlmEngine::ResetChat() {
-    chat_msgs_.clear();
-    prompt_tokens_.clear();
-    ResetUtf8Accumulator();
-    n_past_ = 0;
-    system_prompt_tokens_ = 0;
-    system_prefilled_ = false;
-    cancel_requested_.store(false);
-
-    if (sampler_) {
-        common_sampler_reset(sampler_.get());
-    }
-
-    if (ctx_) {
-        llama_memory_t mem = llama_get_memory(ctx_);
-        if (mem) llama_memory_clear(mem, false);
-    }
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+    ResetChatLocked();
 }
 
-// this whole setup is to avoid memory for tool calling and clear the kv cache while preserving the system prompt
+// This clears non-system KV cache while preserving the system prompt.
 void LlmEngine::RewindToSystemPrompt() {
     if (!ctx_ || !system_prefilled_ || system_prompt_tokens_ <= 0) {
-        ResetChat();
+        ResetChatLocked();
         return;
     }
 
-    if (!kv_seq_rm(ctx_, 0, system_prompt_tokens_, -1)) {
-        ResetChat();
+    if (!llm_engine_internal::KvSeqRemove(ctx_, 0, system_prompt_tokens_, -1)) {
+        ResetChatLocked();
         return;
     }
 
@@ -213,16 +472,68 @@ void LlmEngine::RewindToSystemPrompt() {
     if (sampler_) {
         common_sampler_reset(sampler_.get());
     }
+
+    ClearDraftLocked();
+}
+
+void LlmEngine::ClearDraftLocked() {
+    draft_active_ = false;
+    draft_start_n_past_ = n_past_;
+    draft_input_.clear();
+    draft_tokens_.clear();
+}
+
+bool LlmEngine::RollbackDraftToPositionLocked(const int target_n_past) {
+    if (!ctx_) {
+        return false;
+    }
+    if (target_n_past < 0 || target_n_past > n_past_) {
+        return false;
+    }
+    if (target_n_past == n_past_) {
+        return true;
+    }
+
+    if (!llm_engine_internal::KvSeqRemove(ctx_, 0, target_n_past, -1)) {
+        return false;
+    }
+
+    n_past_ = target_n_past;
+    if (prompt_tokens_.size() > static_cast<size_t>(target_n_past)) {
+        prompt_tokens_.resize(static_cast<size_t>(target_n_past));
+    }
+
+    return true;
+}
+
+bool LlmEngine::BuildDraftTokensLocked(const std::string &draft_input,
+                                       std::vector<llama_token> &tokens_out) {
+    if (!ctx_) {
+        return false;
+    }
+
+    const std::string formatted = FormatMessageChunk("user", draft_input, true);
+    if (formatted.empty()) {
+        tokens_out.clear();
+        return true;
+    }
+
+    const bool use_chat_template = chat_templates_ != nullptr;
+    tokens_out = Tokenize(formatted, use_chat_template, use_chat_template);
+    return true;
 }
 
 std::vector<llama_token>
-LlmEngine::Tokenize(const std::string &text, bool add_special, bool parse_special) const {
-    if (!ctx_ || text.empty()) return {};
+LlmEngine::Tokenize(const std::string &text, const bool add_special,
+                    const bool parse_special) const {
+    if (!ctx_ || text.empty()) {
+        return {};
+    }
     return common_tokenize(ctx_, text, add_special, parse_special);
 }
 
 std::string LlmEngine::FormatMessageChunk(const std::string &role, const std::string &content,
-                                          bool add_assistant) const {
+                                          const bool add_assistant) const {
     if (chat_templates_ == nullptr) {
         return role + ": " + content + (add_assistant ? "\nassistant: " : "\n");
     }
@@ -271,8 +582,10 @@ const char *LlmEngine::GetSystemRole() const {
     return inference_mode_ == InferenceMode::TOOL_CALLING ? "developer" : "system";
 }
 
-bool LlmEngine::PrefillSystemPrompt() {
-    if (system_prefilled_) return true;
+bool LlmEngine::PrefillSystemPromptLocked() {
+    if (system_prefilled_) {
+        return true;
+    }
     if (system_prompt_.empty()) {
         system_prefilled_ = true;
         system_prompt_tokens_ = n_past_;
@@ -300,8 +613,12 @@ bool LlmEngine::PrefillSystemPrompt() {
     const bool use_chat_template = chat_templates_ != nullptr;
     const std::vector<llama_token> tokens = Tokenize(formatted, use_chat_template,
                                                      use_chat_template);
-    if (!EnsureContextCapacity(static_cast<int>(tokens.size()))) return false;
-    if (!DecodeTokensInBatches(tokens, n_past_, false)) return false;
+    if (!EnsureContextCapacity(static_cast<int>(tokens.size()))) {
+        return false;
+    }
+    if (!DecodeTokensInBatches(tokens, n_past_, false)) {
+        return false;
+    }
 
     chat_msgs_.push_back({GetSystemRole(), system_prompt_});
 
@@ -310,12 +627,18 @@ bool LlmEngine::PrefillSystemPrompt() {
     return true;
 }
 
-bool LlmEngine::EnsureContextCapacity(int incoming_tokens) {
-    if (!ctx_) return false;
+bool LlmEngine::EnsureContextCapacity(const int incoming_tokens) {
+    if (!ctx_) {
+        return false;
+    }
     const int n_ctx = static_cast<int>(llama_n_ctx(ctx_));
-    if (n_ctx <= 0) return false;
-    const int limit = n_ctx - kOverflowHeadroom;
-    if (limit <= 0) return false;
+    if (n_ctx <= 0) {
+        return false;
+    }
+    const int limit = n_ctx - llm_engine_internal::kOverflowHeadroom;
+    if (limit <= 0) {
+        return false;
+    }
 
     if (incoming_tokens >= limit) {
         return false;
@@ -389,32 +712,49 @@ bool LlmEngine::EnsureContextCapacity(int incoming_tokens) {
     return n_past_ + incoming_tokens < limit;
 }
 
-bool LlmEngine::DecodeTokensInBatches(const std::vector<llama_token> &tokens, llama_pos start_pos,
-                                      bool compute_last_logit) {
-    if (!ctx_ || tokens.size() == 0) return true;
+bool
+LlmEngine::DecodeTokensInBatches(const std::vector<llama_token> &tokens, const llama_pos start_pos,
+                                 const bool compute_last_logit) {
+    if (!ctx_ || tokens.empty()) {
+        return true;
+    }
 
-    for (int i = 0; i < (int)tokens.size(); i += batch_capacity_) {
-        const int n_eval = std::min(batch_capacity_, (int)tokens.size() - i);
+    const int chunk_size = compute_last_logit
+                           ? llm_engine_internal::ResolveInteractivePromptChunkSize(
+                    static_cast<int>(tokens.size()),
+                    batch_capacity_)
+                           : batch_capacity_;
+
+    for (int i = 0; i < static_cast<int>(tokens.size()); i += chunk_size) {
+        if (abort_work_.load()) {
+            return false;
+        }
+
+        const int n_eval = std::min(chunk_size, static_cast<int>(tokens.size()) - i);
 
         batch_.n_tokens = n_eval;
 
         for (int j = 0; j < n_eval; j++) {
             const int idx = i + j;
 
-            batch_.token[j]    = tokens[idx];
-            batch_.pos[j]      = start_pos + idx;
+            batch_.token[j] = tokens[idx];
+            batch_.pos[j] = start_pos + idx;
             batch_.n_seq_id[j] = 1;
-            batch_.seq_id[j][0]= 0;
-            batch_.logits[j] = compute_last_logit && (idx == (int)tokens.size() - 1);
+            batch_.seq_id[j][0] = 0;
+            batch_.logits[j] = compute_last_logit && (idx == static_cast<int>(tokens.size()) - 1);
         }
 
         if (llama_decode(ctx_, batch_) != 0) {
             return false;
         }
+
+        if (is_background_prefill_ && i + n_eval < static_cast<int>(tokens.size())) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
     }
 
     prompt_tokens_.insert(prompt_tokens_.end(), tokens.begin(), tokens.end());
-    n_past_ = start_pos + (int)tokens.size();
+    n_past_ = start_pos + static_cast<int>(tokens.size());
     return true;
 }
 
@@ -424,8 +764,8 @@ void LlmEngine::RefreshCustomStopIds() {
         return;
     }
 
-    custom_stop_ids_.reserve(kFunctionGemmaStopTokens.size());
-    auto add_unique = [this](llama_token token) {
+    custom_stop_ids_.reserve(llm_engine_internal::kFunctionGemmaStopTokens.size());
+    auto add_unique = [this](const llama_token token) {
         if (token == LLAMA_TOKEN_NULL) {
             return;
         }
@@ -435,7 +775,7 @@ void LlmEngine::RefreshCustomStopIds() {
         }
     };
 
-    for (const char *stop_text: kFunctionGemmaStopTokens) {
+    for (const char *stop_text: llm_engine_internal::kFunctionGemmaStopTokens) {
         const std::vector<llama_token> tokens = Tokenize(stop_text, false, true);
         if (tokens.size() == 1) {
             add_unique(tokens[0]);
@@ -531,38 +871,210 @@ void LlmEngine::FlushUtf8Accumulator(std::string &response_text,
     ResetUtf8Accumulator();
 }
 
-BackendStatus
-LlmEngine::Chat(const std::string &user_input, std::function<void(const std::string &)> callback) {
+BackendStatus LlmEngine::PrefillDraft(const std::string &draft_input) {
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+    return PrefillDraftLocked(draft_input);
+}
+
+BackendStatus LlmEngine::PrefillDraftLocked(const std::string &draft_input) {
+    if (!ctx_) {
+        return BackendStatus::ERROR_NOT_INITIALIZED;
+    }
+    if (!is_ready_.load() || !system_prefilled_) {
+        return BackendStatus::ERROR_BUSY;
+    }
+
+    if (inference_mode_ == InferenceMode::TOOL_CALLING) {
+        const bool anchored_to_system = draft_active_ &&
+                                        draft_start_n_past_ == system_prompt_tokens_;
+        if (!anchored_to_system) {
+            RewindToSystemPrompt();
+        }
+    }
+
+    ApplyGenerationThreadingLocked();
+
+    if (draft_input.empty()) {
+        if (draft_active_ && !RollbackDraftToPositionLocked(draft_start_n_past_)) {
+            ClearDraftLocked();
+            return BackendStatus::ERROR_PREFILL_FAILED;
+        }
+        ClearDraftLocked();
+        return BackendStatus::OK;
+    }
+
+    if (draft_active_ && draft_input_ == draft_input) {
+        return BackendStatus::OK;
+    }
+
+    std::vector<llama_token> new_tokens;
+    if (!BuildDraftTokensLocked(draft_input, new_tokens)) {
+        ClearDraftLocked();
+        return BackendStatus::ERROR_PREFILL_FAILED;
+    }
+    if (new_tokens.empty()) {
+        if (draft_active_ && !RollbackDraftToPositionLocked(draft_start_n_past_)) {
+            ClearDraftLocked();
+            return BackendStatus::ERROR_PREFILL_FAILED;
+        }
+        ClearDraftLocked();
+        return BackendStatus::OK;
+    }
+
+    const int n_ctx = static_cast<int>(llama_n_ctx(ctx_));
+    const int limit = n_ctx - llm_engine_internal::kOverflowHeadroom;
+
+    int base_n_past = n_past_;
+    int decode_from_index = 0;
+
+    if (draft_active_) {
+        base_n_past = draft_start_n_past_;
+        decode_from_index = token_utils::ComputeCommonPrefixLength(draft_tokens_, new_tokens);
+
+        if (decode_from_index >= static_cast<int>(new_tokens.size())) {
+            decode_from_index = static_cast<int>(new_tokens.size()) - 1;
+        }
+
+        const int rollback_pos = base_n_past + decode_from_index;
+        if (!RollbackDraftToPositionLocked(rollback_pos)) {
+            ClearDraftLocked();
+            return BackendStatus::ERROR_PREFILL_FAILED;
+        }
+    } else {
+        draft_start_n_past_ = n_past_;
+        base_n_past = draft_start_n_past_;
+    }
+
+    if (limit <= 0 || base_n_past + static_cast<int>(new_tokens.size()) >= limit) {
+        if (!RollbackDraftToPositionLocked(base_n_past)) {
+            ClearDraftLocked();
+            return BackendStatus::ERROR_PREFILL_FAILED;
+        }
+        ClearDraftLocked();
+        return BackendStatus::OK;
+    }
+
+    const auto suffix_begin = new_tokens.begin() + decode_from_index;
+    const std::vector<llama_token> suffix_tokens(suffix_begin, new_tokens.end());
+    if (!suffix_tokens.empty() && !DecodeTokensInBatches(suffix_tokens, n_past_, true)) {
+        if (!RollbackDraftToPositionLocked(base_n_past)) {
+            ClearDraftLocked();
+            return BackendStatus::ERROR_PREFILL_FAILED;
+        }
+        ClearDraftLocked();
+        return BackendStatus::ERROR_PREFILL_FAILED;
+    }
+
+    draft_active_ = true;
+    draft_start_n_past_ = base_n_past;
+    draft_input_ = draft_input;
+    draft_tokens_ = std::move(new_tokens);
+
+    return BackendStatus::OK;
+}
+
+BackendStatus LlmEngine::WaitUntilReadyForChat(const std::string &user_input,
+                                               std::string &effective_input) {
+    effective_input = user_input;
+
+    std::unique_lock<std::mutex> state_lock(state_mutex_);
+
+    if (state_ == EngineState::UNINITIALIZED) {
+        return BackendStatus::ERROR_NOT_INITIALIZED;
+    }
+    if (state_ == EngineState::ERROR) {
+        return last_status_;
+    }
+
+    if (!is_ready_.load()) {
+        pending_user_input_ = user_input;
+        if (state_ == EngineState::LOADING || state_ == EngineState::PREFILLING) {
+            state_cv_.wait(state_lock, [this]() {
+                return state_ == EngineState::READY || state_ == EngineState::ERROR ||
+                       state_ == EngineState::UNINITIALIZED;
+            });
+        } else {
+            return BackendStatus::ERROR_BUSY;
+        }
+    }
+
+    if (state_ == EngineState::ERROR) {
+        return last_status_;
+    }
+    if (state_ == EngineState::UNINITIALIZED) {
+        return BackendStatus::ERROR_NOT_INITIALIZED;
+    }
+    if (state_ != EngineState::READY || !is_ready_.load()) {
+        return BackendStatus::ERROR_BUSY;
+    }
+
+    if (!pending_user_input_.empty()) {
+        effective_input = pending_user_input_;
+        pending_user_input_.clear();
+    }
+
+    return BackendStatus::OK;
+}
+
+BackendStatus LlmEngine::Chat(const std::string &user_input,
+                              std::function<void(const std::string &)> callback) {
+    if (!callback) {
+        callback = [](const std::string &) {
+        };
+    }
+
     cancel_requested_.store(false);
+
+    std::string effective_input;
+    const BackendStatus readiness_status = WaitUntilReadyForChat(user_input, effective_input);
+    if (readiness_status != BackendStatus::OK) {
+        return readiness_status;
+    }
+
+    std::lock_guard<std::mutex> lock(engine_mutex_);
 
     if (!ctx_) {
         return BackendStatus::ERROR_NOT_INITIALIZED;
     }
-    if (inference_mode_ == InferenceMode::TOOL_CALLING) {
-        RewindToSystemPrompt();
-    }
-    if (!PrefillSystemPrompt()) {
-        return BackendStatus::ERROR_SYSTEM_PREFILL_FAILED;
+
+    if (!system_prefilled_) {
+        return BackendStatus::ERROR_BUSY;
     }
 
-    const std::string formatted = FormatMessageChunk("user", user_input, true);
-    const bool use_chat_template = chat_templates_ != nullptr;
-    const std::vector<llama_token> tokens = Tokenize(formatted, use_chat_template,
-                                                     use_chat_template);
+    ApplyGenerationThreadingLocked();
+    const int64_t t_prompt_eval_start_us = ggml_time_us();
 
-    if (tokens.empty()) {
-        return BackendStatus::ERROR_PREFILL_FAILED;
+    const BackendStatus draft_status = PrefillDraftLocked(effective_input);
+    if (draft_status != BackendStatus::OK && draft_status != BackendStatus::ERROR_BUSY) {
+        return draft_status;
     }
 
-    if (!EnsureContextCapacity(static_cast<int>(tokens.size()))) {
-        return BackendStatus::ERROR_CONTEXT_OVERFLOW;
+    const bool used_prefilled_draft = draft_status == BackendStatus::OK && draft_active_ &&
+                                      !draft_tokens_.empty();
+
+    if (!used_prefilled_draft) {
+        const std::string formatted = FormatMessageChunk("user", effective_input, true);
+        const bool use_chat_template = chat_templates_ != nullptr;
+        const std::vector<llama_token> tokens = Tokenize(formatted, use_chat_template,
+                                                         use_chat_template);
+
+        if (tokens.empty()) {
+            return BackendStatus::ERROR_PREFILL_FAILED;
+        }
+
+        if (!EnsureContextCapacity(static_cast<int>(tokens.size()))) {
+            return BackendStatus::ERROR_CONTEXT_OVERFLOW;
+        }
+
+        if (!DecodeTokensInBatches(tokens, n_past_, true)) {
+            return BackendStatus::ERROR_PREFILL_FAILED;
+        }
     }
 
-    if (!DecodeTokensInBatches(tokens, n_past_, true)) {
-        return BackendStatus::ERROR_PREFILL_FAILED;
-    }
+    const int64_t t_prompt_eval_end_us = ggml_time_us();
+    ClearDraftLocked();
 
-    chat_msgs_.push_back({"user", user_input});
+    chat_msgs_.push_back({"user", effective_input});
 
     if (!sampler_) {
         return BackendStatus::ERROR_SAMPLER_NOT_INITIALIZED;
@@ -571,10 +1083,13 @@ LlmEngine::Chat(const std::string &user_input, std::function<void(const std::str
     std::string response_text;
     ResetUtf8Accumulator();
     int generated_tokens = 0;
-    const int64_t t_start_us = ggml_time_us();
+    const double prompt_eval_s =
+            static_cast<double>(t_prompt_eval_end_us - t_prompt_eval_start_us) / 1e6;
+    const int64_t t_generation_start_us = ggml_time_us();
     const struct llama_vocab *vocab = llama_model_get_vocab(model_);
     const int n_ctx = static_cast<int>(llama_n_ctx(ctx_));
-    const int context_budget = std::max(0, n_ctx - kOverflowHeadroom - n_past_);
+    const int context_budget = std::max(0,
+                                        n_ctx - llm_engine_internal::kOverflowHeadroom - n_past_);
     const int generation_budget = max_gen_tokens_ > 0 ? std::min(max_gen_tokens_, context_budget)
                                                       : context_budget;
     if (generation_budget <= 0) {
@@ -618,19 +1133,37 @@ LlmEngine::Chat(const std::string &user_input, std::function<void(const std::str
     chat_msgs_.push_back({"assistant", std::move(response_text)});
 
     const int64_t t_end_us = ggml_time_us();
-    const double elapsed_s = static_cast<double>(t_end_us - t_start_us) / 1e6;
-    if (generated_tokens > 0 && elapsed_s > 0.0) {
-        char perf_buf[128];
-        const double tps = static_cast<double>(generated_tokens) / elapsed_s;
-        std::snprintf(perf_buf, sizeof(perf_buf), "\n\n[perf] %.2f tok/s (gen %d in %.2fs)\n", tps,
-                      generated_tokens, elapsed_s);
-        callback(perf_buf);
-    }
+    const double generation_s = static_cast<double>(t_end_us - t_generation_start_us) / 1e6;
+    const double tps = (generated_tokens > 0 && generation_s > 0.0)
+                       ? static_cast<double>(generated_tokens) / generation_s
+                       : 0.0;
+
+    char perf_buf[160];
+    std::snprintf(
+            perf_buf,
+            sizeof(perf_buf),
+            "\n\n[perf] prompt_eval %.2fs | gen %.2fs | %.2f tok/s\n",
+            prompt_eval_s,
+            generation_s,
+            tps);
+    callback(perf_buf);
 
     return BackendStatus::OK;
 }
 
-bool LlmEngine::IsLoaded() const { return ctx_ != nullptr; }
+bool LlmEngine::IsLoaded() const {
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+    return ctx_ != nullptr;
+}
+
+bool LlmEngine::IsReady() const {
+    return is_ready_.load();
+}
+
+EngineState LlmEngine::GetState() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return state_;
+}
 
 void LlmEngine::RequestCancel() {
     cancel_requested_.store(true);

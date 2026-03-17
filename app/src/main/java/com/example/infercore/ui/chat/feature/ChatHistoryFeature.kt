@@ -22,7 +22,12 @@ class ChatHistoryFeature {
         _state.update { current ->
             val updated = current.messages.toMutableList().apply {
                 add(ChatMessage(ChatRole.User, messageText))
-                add(ChatMessage(ChatRole.Assistant, ""))
+                add(
+                    ChatMessage(
+                        ChatRole.Assistant,
+                        ChatMessage.AssistantThinkingPlaceholder
+                    )
+                )
             }
             assistantIndex = updated.lastIndex
             current.copy(messages = updated)
