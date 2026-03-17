@@ -7,6 +7,8 @@ interface InferenceGateway {
 
     suspend fun load(config: BackendConfig): InferenceResult<Unit>
 
+    suspend fun prefillDraft(prompt: String): InferenceResult<Unit>
+
     fun generateStream(prompt: String): kotlinx.coroutines.flow.Flow<GenerationEvent>
 
     suspend fun cancelGeneration(): InferenceResult<Unit>

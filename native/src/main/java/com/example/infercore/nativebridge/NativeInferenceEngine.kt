@@ -5,7 +5,19 @@ import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.nativebridge.status.NativeStatus
 
 interface NativeInferenceEngine {
-    fun loadBackend(path: String, backendType: BackendType, inferenceMode: InferenceMode): NativeStatus
+    fun interface LoadStateCallback {
+        fun onStateChanged(stateCode: Int, statusCode: Int)
+    }
+
+    fun loadBackend(
+        path: String,
+        backendType: BackendType,
+        inferenceMode: InferenceMode,
+        callback: LoadStateCallback? = null
+    ): NativeStatus
+
+    fun prefillDraft(prompt: String): NativeStatus
+
     fun generate(prompt: String, callback: (String) -> Unit): NativeStatus
     fun cancel(): NativeStatus
     fun unload(): NativeStatus
