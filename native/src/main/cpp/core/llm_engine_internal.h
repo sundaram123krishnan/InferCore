@@ -23,6 +23,7 @@ namespace llm_engine_internal {
     inline constexpr int kPromptChunkMedium = 8;
     inline constexpr int kPromptChunkLarge = 12;
     inline constexpr int kPromptChunkXLarge = 16;
+    inline constexpr int64_t kDraftPrefillDebounceUs = 180000; // 180ms debounce
     inline constexpr std::array<const char *, 4> kFunctionGemmaStopTokens = {
             "<end_of_turn>",
             "<end_function_call>",

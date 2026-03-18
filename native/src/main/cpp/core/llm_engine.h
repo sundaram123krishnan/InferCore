@@ -11,6 +11,7 @@
 #include <functional>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -131,7 +132,9 @@ private:
     bool draft_active_ = false;
     int draft_start_n_past_ = 0;
     std::string draft_input_;
+    std::string pending_draft_input_;
     std::vector<llama_token> draft_tokens_;
+    int64_t next_draft_prefill_us_ = 0;
 
     void SetState(EngineState state, BackendStatus status);
     void AbortAndJoinLoadThread();
@@ -145,7 +148,7 @@ private:
     BackendStatus InitializeSamplerLocked(const LlmCtxConfig &cc);
     void ApplyGenerationThreadingLocked();
     void ApplyPrefillThreadingLocked();
-    BackendStatus PrefillDraftLocked(const std::string &draft_input);
+    BackendStatus PrefillDraftLocked(const std::string &draft_input, bool allow_debounce);
     BackendStatus WaitUntilReadyForChat(const std::string &user_input,
                                         std::string &effective_input);
     bool PrefillSystemPromptLocked();

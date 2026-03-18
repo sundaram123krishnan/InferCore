@@ -482,7 +482,9 @@ void LlmEngine::ClearDraftLocked() {
     draft_active_ = false;
     draft_start_n_past_ = n_past_;
     draft_input_.clear();
+    pending_draft_input_.clear();
     draft_tokens_.clear();
+    next_draft_prefill_us_ = 0;
 }
 
 bool LlmEngine::RollbackDraftToPositionLocked(const int target_n_past) {
@@ -937,10 +939,11 @@ void LlmEngine::FlushUtf8Accumulator(std::string &response_text,
 
 BackendStatus LlmEngine::PrefillDraft(const std::string &draft_input) {
     std::lock_guard<std::mutex> lock(engine_mutex_);
-    return PrefillDraftLocked(draft_input);
+    return PrefillDraftLocked(draft_input, true);
 }
 
-BackendStatus LlmEngine::PrefillDraftLocked(const std::string &draft_input) {
+BackendStatus LlmEngine::PrefillDraftLocked(const std::string &draft_input,
+                                            const bool allow_debounce) {
     if (!ctx_) {
         return BackendStatus::ERROR_NOT_INITIALIZED;
     }
@@ -958,7 +961,23 @@ BackendStatus LlmEngine::PrefillDraftLocked(const std::string &draft_input) {
 
     ApplyGenerationThreadingLocked();
 
-    if (draft_input.empty()) {
+    std::string effective_draft_input = draft_input;
+    if (!allow_debounce) {
+        pending_draft_input_.clear();
+        next_draft_prefill_us_ = 0;
+    } else if (!effective_draft_input.empty()) {
+        const int64_t now_us = ggml_time_us();
+        if (now_us < next_draft_prefill_us_) {
+            pending_draft_input_ = std::move(effective_draft_input);
+            return BackendStatus::OK;
+        }
+        if (!pending_draft_input_.empty()) {
+            effective_draft_input = std::move(pending_draft_input_);
+            pending_draft_input_.clear();
+        }
+    }
+
+    if (effective_draft_input.empty()) {
         if (draft_active_ && !RollbackDraftToPositionLocked(draft_start_n_past_)) {
             ClearDraftLocked();
             return BackendStatus::ERROR_PREFILL_FAILED;
@@ -967,12 +986,12 @@ BackendStatus LlmEngine::PrefillDraftLocked(const std::string &draft_input) {
         return BackendStatus::OK;
     }
 
-    if (draft_active_ && draft_input_ == draft_input) {
+    if (draft_active_ && draft_input_ == effective_draft_input) {
         return BackendStatus::OK;
     }
 
     std::vector<llama_token> new_tokens;
-    if (!BuildDraftTokensLocked(draft_input, new_tokens)) {
+    if (!BuildDraftTokensLocked(effective_draft_input, new_tokens)) {
         ClearDraftLocked();
         return BackendStatus::ERROR_PREFILL_FAILED;
     }
@@ -1031,8 +1050,11 @@ BackendStatus LlmEngine::PrefillDraftLocked(const std::string &draft_input) {
 
     draft_active_ = true;
     draft_start_n_past_ = base_n_past;
-    draft_input_ = draft_input;
+    draft_input_ = effective_draft_input;
     draft_tokens_ = std::move(new_tokens);
+    if (allow_debounce) {
+        next_draft_prefill_us_ = ggml_time_us() + llm_engine_internal::kDraftPrefillDebounceUs;
+    }
 
     return BackendStatus::OK;
 }
@@ -1108,7 +1130,7 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
     ApplyGenerationThreadingLocked();
     const int64_t t_prompt_eval_start_us = ggml_time_us();
 
-    const BackendStatus draft_status = PrefillDraftLocked(effective_input);
+    const BackendStatus draft_status = PrefillDraftLocked(effective_input, false);
     if (draft_status != BackendStatus::OK && draft_status != BackendStatus::ERROR_BUSY) {
         return draft_status;
     }
