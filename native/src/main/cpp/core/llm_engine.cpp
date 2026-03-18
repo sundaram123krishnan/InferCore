@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <limits>
+#include <stdexcept>
 #include <utility>
 #include "ggml.h"
 
@@ -405,7 +407,7 @@ BackendStatus LlmEngine::LoadModelAsync(const LlmModelConfig &mc, const LlmCtxCo
     SetState(EngineState::LOADING, BackendStatus::OK);
 
     try {
-        load_thread_ = std::make_unique<std::thread>([this, mc, cc]() {
+        load_thread_ = std::make_unique<std::thread>([this, mc = mc, cc = cc]() {
             const BackendStatus load_status = LoadModel(mc, cc);
             if (load_status != BackendStatus::OK) {
                 return;
@@ -524,35 +526,100 @@ bool LlmEngine::BuildDraftTokensLocked(const std::string &draft_input,
 }
 
 std::vector<llama_token>
-LlmEngine::Tokenize(const std::string &text, const bool add_special,
+LlmEngine::Tokenize(const std::string_view text, const bool add_special,
                     const bool parse_special) const {
     if (!ctx_ || text.empty()) {
         return {};
     }
-    return common_tokenize(ctx_, text, add_special, parse_special);
+
+    const llama_model *model = llama_get_model(ctx_);
+    if (!model) {
+        return {};
+    }
+
+    const llama_vocab *vocab = llama_model_get_vocab(model);
+    if (!vocab) {
+        return {};
+    }
+
+    const size_t max_text_size =
+            static_cast<size_t>(std::numeric_limits<int>::max() - 2 * static_cast<int>(add_special));
+    if (text.size() > max_text_size) {
+        throw std::runtime_error("Tokenization failed: input text too large");
+    }
+
+    int n_tokens = static_cast<int>(text.size()) + 2 * static_cast<int>(add_special);
+    std::vector<llama_token> result(static_cast<size_t>(n_tokens));
+    n_tokens = llama_tokenize(vocab,
+                              text.data(),
+                              text.size(),
+                              result.data(),
+                              result.size(),
+                              add_special,
+                              parse_special);
+    if (n_tokens == std::numeric_limits<int32_t>::min()) {
+        throw std::runtime_error(
+                "Tokenization failed: input text too large, tokenization result exceeds int32_t "
+                "limit");
+    }
+    if (n_tokens < 0) {
+        result.resize(static_cast<size_t>(-n_tokens));
+        const int check = llama_tokenize(vocab,
+                                         text.data(),
+                                         text.size(),
+                                         result.data(),
+                                         result.size(),
+                                         add_special,
+                                         parse_special);
+        GGML_ASSERT(check == -n_tokens);
+    } else {
+        result.resize(static_cast<size_t>(n_tokens));
+    }
+    return result;
 }
 
-std::string LlmEngine::FormatMessageChunk(const std::string &role, const std::string &content,
+std::string LlmEngine::FormatMessageChunk(const std::string_view role,
+                                          const std::string_view content,
                                           const bool add_assistant) const {
+    constexpr std::string_view kRoleSeparator = ": ";
+    constexpr std::string_view kAssistantSuffix = "\nassistant: ";
+
     if (chat_templates_ == nullptr) {
-        return role + ": " + content + (add_assistant ? "\nassistant: " : "\n");
+        std::string out;
+        const size_t suffix_len = add_assistant ? kAssistantSuffix.size() : 1;
+        out.reserve(role.size() + kRoleSeparator.size() + content.size() + suffix_len);
+        out.append(role);
+        out.append(kRoleSeparator);
+        out.append(content);
+        if (add_assistant) {
+            out.append(kAssistantSuffix);
+        } else {
+            out.push_back('\n');
+        }
+        return out;
     }
 
     if (inference_mode_ == InferenceMode::TOOL_CALLING) {
+        common_chat_msg user_msg;
+        user_msg.role = "user";
+        user_msg.content.assign(content);
+
         common_chat_templates_inputs inputs;
         inputs.use_jinja = true;
-        inputs.messages = {{"user", content}};
+        inputs.messages.reserve(1);
+        inputs.messages.push_back(std::move(user_msg));
         inputs.add_generation_prompt = true;
         return common_chat_templates_apply(chat_templates_.get(), inputs).prompt;
     }
 
     common_chat_msg msg;
-    msg.role = role;
-    msg.content = content;
+    msg.role.assign(role);
+    msg.content.assign(content);
 
     common_chat_templates_inputs inputs;
     inputs.use_jinja = true;
     inputs.messages = chat_msgs_;
+    inputs.messages.reserve(inputs.messages.size() + 1);
 
     std::string formatted_past;
     if (!chat_msgs_.empty()) {
@@ -571,9 +638,11 @@ std::string LlmEngine::FormatMessageChunk(const std::string &role, const std::st
                                                                   inputs).prompt;
 
     if (formatted_new.size() >= formatted_past.size()) {
-        out += formatted_new.substr(formatted_past.size());
+        out.reserve(out.size() + (formatted_new.size() - formatted_past.size()));
+        out.append(formatted_new, formatted_past.size(), std::string::npos);
     } else {
-        out += formatted_new;
+        out.reserve(out.size() + formatted_new.size());
+        out.append(formatted_new);
     }
     return out;
 }
@@ -769,10 +838,7 @@ void LlmEngine::RefreshCustomStopIds() {
         if (token == LLAMA_TOKEN_NULL) {
             return;
         }
-
-        if (!IsCustomStopToken(token)) {
-            custom_stop_ids_.push_back(token);
-        }
+        custom_stop_ids_.insert(token);
     };
 
     for (const char *stop_text: llm_engine_internal::kFunctionGemmaStopTokens) {
@@ -784,12 +850,7 @@ void LlmEngine::RefreshCustomStopIds() {
 }
 
 bool LlmEngine::IsCustomStopToken(const llama_token token) const {
-    for (const llama_token stop_id: custom_stop_ids_) {
-        if (stop_id == token) {
-            return true;
-        }
-    }
-    return false;
+    return custom_stop_ids_.count(token) > 0;
 }
 
 bool LlmEngine::IsStopToken(const struct llama_vocab *vocab, const llama_token token) const {
@@ -842,13 +903,14 @@ bool LlmEngine::ConsumeUtf8Bytes(const char *bytes, const size_t len) {
     return true;
 }
 
-void LlmEngine::AppendPieceAndEmitIfValid(const std::string &piece, std::string &response_text,
+void LlmEngine::AppendPieceAndEmitIfValid(const std::string_view piece, std::string &response_text,
                                           const std::function<void(
                                                   const std::string &)> &callback) {
     if (piece.empty()) {
         return;
     }
 
+    llm_engine_internal::ReserveForAppend(utf8_cache_, piece.size(), 64);
     utf8_cache_.append(piece);
     if (!ConsumeUtf8Bytes(piece.data(), piece.size())) {
         ResetUtf8Accumulator();
@@ -856,6 +918,7 @@ void LlmEngine::AppendPieceAndEmitIfValid(const std::string &piece, std::string 
     }
 
     if (utf8_expected_continuations_ == 0 && !utf8_cache_.empty()) {
+        llm_engine_internal::ReserveForAppend(response_text, utf8_cache_.size(), 256);
         callback(utf8_cache_);
         response_text.append(utf8_cache_);
         utf8_cache_.clear();
@@ -865,6 +928,7 @@ void LlmEngine::AppendPieceAndEmitIfValid(const std::string &piece, std::string 
 void LlmEngine::FlushUtf8Accumulator(std::string &response_text,
                                      const std::function<void(const std::string &)> &callback) {
     if (!utf8_cache_.empty() && utf8_expected_continuations_ == 0) {
+        llm_engine_internal::ReserveForAppend(response_text, utf8_cache_.size(), 256);
         callback(utf8_cache_);
         response_text.append(utf8_cache_);
     }
@@ -1095,7 +1159,7 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
     if (generation_budget <= 0) {
         return BackendStatus::ERROR_CONTEXT_OVERFLOW;
     }
-    response_text.reserve(static_cast<size_t>(std::max(64, generation_budget * 4)));
+    response_text.reserve(static_cast<size_t>(std::max(128, generation_budget * 8)));
     prompt_tokens_.reserve(prompt_tokens_.size() + static_cast<size_t>(generation_budget));
 
     for (int i = 0; i < generation_budget; i++) {
@@ -1108,8 +1172,9 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
 
         if (IsStopToken(vocab, token)) {
             if (inference_mode_ == InferenceMode::TOOL_CALLING) {
-                const std::string stop_piece = common_token_to_piece(ctx_, token, true);
-                AppendPieceAndEmitIfValid(stop_piece, response_text, callback);
+                AppendPieceAndEmitIfValid(common_token_to_piece(ctx_, token, true),
+                                          response_text,
+                                          callback);
             }
             break;
         }
@@ -1124,8 +1189,9 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
         n_past_++;
         generated_tokens++;
 
-        const std::string piece = common_token_to_piece(ctx_, token, true);
-        AppendPieceAndEmitIfValid(piece, response_text, callback);
+        AppendPieceAndEmitIfValid(common_token_to_piece(ctx_, token, true),
+                                  response_text,
+                                  callback);
     }
 
     FlushUtf8Accumulator(response_text, callback);

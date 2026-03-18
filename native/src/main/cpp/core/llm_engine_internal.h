@@ -5,6 +5,7 @@
 #include "ggml.h"
 #include "llama.cpp/ggml/include/ggml-cpu.h"
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -43,6 +44,7 @@ namespace llm_engine_internal {
                                                              const std::vector<int> &core_ids,
                                                              bool strict_cpu,
                                                              uint32_t poll_level);
+    void ReserveForAppend(std::string &target, size_t append_len, size_t floor_capacity);
 }
 
 #endif

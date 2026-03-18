@@ -6,6 +6,7 @@
 #include "chat.h"
 #include "sampling.h"
 #include <string>
+#include <string_view>
 #include <vector>
 #include <functional>
 #include <atomic>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <unordered_set>
 
 enum class InferenceMode {
     CHAT = 0,
@@ -94,7 +96,7 @@ private:
     llama_batch batch_ = {0};
     std::vector<common_chat_msg> chat_msgs_;
     std::vector<llama_token> prompt_tokens_;
-    std::vector<llama_token> custom_stop_ids_;
+    std::unordered_set<llama_token> custom_stop_ids_;
     std::vector<int> generation_core_ids_;
     std::vector<int> prefill_core_ids_;
     std::string system_prompt_;
@@ -157,10 +159,10 @@ private:
                                bool compute_last_logit);
 
     [[nodiscard]] std::vector<llama_token>
-    Tokenize(const std::string &text, bool add_special, bool parse_special) const;
+    Tokenize(std::string_view text, bool add_special, bool parse_special) const;
 
     [[nodiscard]] std::string
-    FormatMessageChunk(const std::string &role, const std::string &content,
+    FormatMessageChunk(std::string_view role, std::string_view content,
                        bool add_assistant) const;
 
     [[nodiscard]] const char *GetSystemRole() const;
@@ -172,7 +174,7 @@ private:
 
     void ResetUtf8Accumulator();
     bool ConsumeUtf8Bytes(const char *bytes, size_t len);
-    void AppendPieceAndEmitIfValid(const std::string &piece, std::string &response_text,
+    void AppendPieceAndEmitIfValid(std::string_view piece, std::string &response_text,
                                    const std::function<void(const std::string &)> &callback);
     void FlushUtf8Accumulator(std::string &response_text,
                               const std::function<void(const std::string &)> &callback);

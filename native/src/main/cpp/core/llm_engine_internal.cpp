@@ -103,4 +103,20 @@ namespace llm_engine_internal {
         return ggml_threadpool_new(&tpp);
     }
 
+    void ReserveForAppend(std::string &target, const size_t append_len,
+                          const size_t floor_capacity) {
+        if (append_len == 0) {
+            return;
+        }
+
+        const size_t required_capacity = target.size() + append_len;
+        if (target.capacity() >= required_capacity) {
+            return;
+        }
+
+        const size_t grown_capacity =
+                std::max(required_capacity, std::max(floor_capacity, target.capacity() * 2));
+        target.reserve(grown_capacity);
+    }
+
 }
