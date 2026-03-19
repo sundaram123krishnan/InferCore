@@ -181,6 +181,7 @@ BackendStatus LlmEngine::InitializeModelAndContextLocked(const LlmModelConfig &m
     cparams.n_threads = generation_thread_count_;
     cparams.n_threads_batch = generation_thread_count_;
     cparams.flash_attn_type = cc.flash_type;
+    cparams.no_perf = true; //no perf metrics
     cparams.op_offload = true; // move the computations to accelerated hardware
     cparams.offload_kqv = true;
 
@@ -547,6 +548,7 @@ LlmEngine::Tokenize(const std::string_view text, const bool add_special,
     const size_t max_text_size =
             static_cast<size_t>(std::numeric_limits<int>::max() - 2 * static_cast<int>(add_special));
     if (text.size() > max_text_size) {
+        // TODO: No runtime errors should be thrown all error handling through BackendStatus
         throw std::runtime_error("Tokenization failed: input text too large");
     }
 
