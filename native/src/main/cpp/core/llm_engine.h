@@ -43,11 +43,11 @@ struct LlmModelConfig {
 struct LlmCtxConfig {
     int n_ctx = 1024;
     int n_threads = 4;
-    int batch_size = 512;
-    int ubatch_size = 256;
+    int batch_size = 32;
+    int ubatch_size = 16;
     bool use_quantized_kv_cache = true;
     enum llama_flash_attn_type flash_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
-    int max_gen_tokens = 1024;
+    int max_gen_tokens = 512;
     float temperature = 1.0f;
     int32_t top_k = 64;
     float top_p = 0.95f;
@@ -117,6 +117,8 @@ private:
     int utf8_expected_continuations_ = 0;
     int generation_thread_count_ = 4;
     int prefill_thread_count_ = 2;
+    std::string runtime_diag_;
+    bool runtime_diag_emitted_ = false;
 
     mutable std::mutex engine_mutex_;
     mutable std::mutex state_mutex_;
@@ -146,6 +148,7 @@ private:
     BackendStatus InitializeCpuThreadpoolsLocked();
     BackendStatus InitializePromptsAndTemplatesLocked(const LlmCtxConfig &cc);
     BackendStatus InitializeSamplerLocked(const LlmCtxConfig &cc);
+    void BuildRuntimeDiagnosticsLocked(const LlmModelConfig &mc, const LlmCtxConfig &cc);
     void ApplyGenerationThreadingLocked();
     void ApplyPrefillThreadingLocked();
     BackendStatus PrefillDraftLocked(const std::string &draft_input, bool allow_debounce);

@@ -170,9 +170,6 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(JNI
         mc.model_path = c_path;
 
         LlmCtxConfig cc;
-        cc.n_threads = 4; // TODO: Should be populated in the user settings?
-        cc.batch_size = 64;
-        cc.ubatch_size = 64;
         cc.inference_mode = toolCallingMode ? InferenceMode::TOOL_CALLING : InferenceMode::CHAT;
 
         LlmEngine::StateListener listener;
