@@ -9,7 +9,7 @@ enum class NativeStatus(
     ERROR_FILE_NOT_FOUND(1, "File not found at the specified path."),
     ERROR_MODEL_LOAD_FAILED(2, "Model file is corrupted or format is unsupported."),
     ERROR_CONTEXT_CREATION_FAILED(3, "Failed to create context. Likely Out Of Memory (RAM)."),
-    ERROR_BACKEND_INIT_FAILED(4, "Hardware Backend (Vulkan/CPU) failed to initialize."),
+    ERROR_BACKEND_INIT_FAILED(4, "Hardware backend failed to initialize."),
     ERROR_NOT_INITIALIZED(5, "Backend is not initialized."),
     ERROR_SYSTEM_PREFILL_FAILED(6, "Failed to prefill system prompt."),
     ERROR_CONTEXT_OVERFLOW(7, "Context overflow."),
