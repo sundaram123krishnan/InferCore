@@ -33,11 +33,10 @@ enum class EngineState {
 
 struct LlmModelConfig {
     std::string model_path;
-    bool use_gpu = true;
+    bool use_gpu = false;
     bool use_mmap = true;
     bool use_mlock = false;
     bool check_tensors = false;
-    int op_offload_min_batch = 24;
 };
 
 struct LlmCtxConfig {
@@ -45,7 +44,6 @@ struct LlmCtxConfig {
     int n_threads = 4;
     int batch_size = 32;
     int ubatch_size = 16;
-    bool use_quantized_kv_cache = true;
     enum llama_flash_attn_type flash_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     int max_gen_tokens = 512;
     float temperature = 1.0f;
@@ -117,8 +115,6 @@ private:
     int utf8_expected_continuations_ = 0;
     int generation_thread_count_ = 4;
     int prefill_thread_count_ = 2;
-    std::string runtime_diag_;
-    bool runtime_diag_emitted_ = false;
 
     mutable std::mutex engine_mutex_;
     mutable std::mutex state_mutex_;
@@ -148,7 +144,6 @@ private:
     BackendStatus InitializeCpuThreadpoolsLocked();
     BackendStatus InitializePromptsAndTemplatesLocked(const LlmCtxConfig &cc);
     BackendStatus InitializeSamplerLocked(const LlmCtxConfig &cc);
-    void BuildRuntimeDiagnosticsLocked(const LlmModelConfig &mc, const LlmCtxConfig &cc);
     void ApplyGenerationThreadingLocked();
     void ApplyPrefillThreadingLocked();
     BackendStatus PrefillDraftLocked(const std::string &draft_input, bool allow_debounce);

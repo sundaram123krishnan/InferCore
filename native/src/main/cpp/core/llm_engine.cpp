@@ -9,7 +9,6 @@
 #include <exception>
 #include <filesystem>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
 #include <utility>
 #include "ggml.h"
@@ -106,8 +105,6 @@ void LlmEngine::ReleaseResourcesLocked() {
     utf8_expected_continuations_ = 0;
     generation_thread_count_ = llm_engine_internal::kDefaultGenerationThreadCount;
     prefill_thread_count_ = llm_engine_internal::kDefaultPrefillThreadCount;
-    runtime_diag_.clear();
-    runtime_diag_emitted_ = false;
     cancel_requested_.store(false);
     ClearDraftLocked();
 
@@ -158,7 +155,6 @@ BackendStatus LlmEngine::InitializeModelAndContextLocked(const LlmModelConfig &m
     }
 
     llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = mc.use_gpu ? 999 : 0;
     mparams.use_mmap = mc.use_mmap;
     mparams.use_mlock = mc.use_mlock;
     mparams.check_tensors = mc.check_tensors; // disabled by default
@@ -240,9 +236,8 @@ BackendStatus LlmEngine::InitializePromptsAndTemplatesLocked(const LlmCtxConfig 
         tool_system_prompt_ = cc.system_prompt;
     }
 
-    system_prompt_ = inference_mode_ == InferenceMode::TOOL_CALLING
-                     ? tool_system_prompt_
-                     : chat_system_prompt_;
+    system_prompt_ = inference_mode_ == InferenceMode::TOOL_CALLING ? tool_system_prompt_
+                                                                    : chat_system_prompt_;
 
     const std::string chat_template_override =
             inference_mode_ == InferenceMode::TOOL_CALLING
@@ -282,72 +277,6 @@ BackendStatus LlmEngine::InitializeSamplerLocked(const LlmCtxConfig &cc) {
     }
 
     return BackendStatus::OK;
-}
-
-void LlmEngine::BuildRuntimeDiagnosticsLocked(const LlmModelConfig &mc, const LlmCtxConfig &cc) {
-    std::ostringstream oss;
-    oss << "[diag] cfg use_gpu=" << (mc.use_gpu ? 1 : 0)
-        << " n_gpu_layers=" << (mc.use_gpu ? 999 : 0)
-        << " n_ctx=" << cc.n_ctx
-        << " n_threads=" << generation_thread_count_
-        << " n_threads_prefill=" << prefill_thread_count_
-        << " batch=" << batch_capacity_
-        << " ubatch=" << llm_engine_internal::ResolveUBatchSize(batch_capacity_, cc.ubatch_size)
-        << " flash=" << static_cast<int>(cc.flash_type)
-        << " op_offload=1"
-        << " offload_kqv=1"
-        << " gpu_offload_supported=" << (llama_supports_gpu_offload() ? 1 : 0);
-
-    const size_t reg_count = ggml_backend_reg_count();
-    const size_t dev_count = ggml_backend_dev_count();
-    oss << "\n[diag] backends regs=" << reg_count << " devs=" << dev_count;
-
-    for (size_t i = 0; i < reg_count; ++i) {
-        ggml_backend_reg_t reg = ggml_backend_reg_get(i);
-        if (!reg) {
-            continue;
-        }
-        const char *name = ggml_backend_reg_name(reg);
-        oss << " | reg" << i << "=" << (name ? name : "?");
-    }
-
-    for (size_t i = 0; i < dev_count; ++i) {
-        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
-        if (!dev) {
-            continue;
-        }
-
-        ggml_backend_dev_props props{};
-        ggml_backend_dev_get_props(dev, &props);
-
-        oss << "\n[diag] dev" << i
-            << " name=" << (ggml_backend_dev_name(dev) ? ggml_backend_dev_name(dev) : "?")
-            << " type=" << static_cast<int>(props.type)
-            << " free_mib=" << (props.memory_free / 1024 / 1024)
-            << " total_mib=" << (props.memory_total / 1024 / 1024);
-
-        if (props.description) {
-            oss << " desc=" << props.description;
-        }
-    }
-
-    const char *system_info = llama_print_system_info();
-    if (system_info && system_info[0] != '\0') {
-        std::string sys(system_info);
-        for (char &c: sys) {
-            if (c == '\n' || c == '\r') {
-                c = ' ';
-            }
-        }
-        if (sys.size() > 280) {
-            sys.resize(280);
-            sys.append("...");
-        }
-        oss << "\n[diag] system " << sys;
-    }
-
-    runtime_diag_ = oss.str();
-    runtime_diag_emitted_ = false;
 }
 
 void LlmEngine::ApplyGenerationThreadingLocked() {
@@ -398,7 +327,6 @@ BackendStatus LlmEngine::LoadModel(const LlmModelConfig &mc, const LlmCtxConfig 
         }
 
         if (status == BackendStatus::OK) {
-            BuildRuntimeDiagnosticsLocked(mc, cc);
             RefreshCustomStopIds();
             ResetChatLocked();
         } else {
@@ -600,7 +528,8 @@ LlmEngine::Tokenize(const std::string_view text, const bool add_special,
     }
 
     const size_t max_text_size =
-            static_cast<size_t>(std::numeric_limits<int>::max() - 2 * static_cast<int>(add_special));
+            static_cast<size_t>(std::numeric_limits<int>::max() -
+                                2 * static_cast<int>(add_special));
     if (text.size() > max_text_size) {
         // TODO: No runtime errors should be thrown all error handling through BackendStatus
         throw std::runtime_error("Tokenization failed: input text too large");
@@ -1184,7 +1113,6 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
     }
 
     ApplyGenerationThreadingLocked();
-    const int64_t t_prompt_eval_start_us = ggml_time_us();
 
     const BackendStatus draft_status = PrefillDraftLocked(effective_input, false);
     if (draft_status != BackendStatus::OK && draft_status != BackendStatus::ERROR_BUSY) {
@@ -1213,7 +1141,6 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
         }
     }
 
-    const int64_t t_prompt_eval_end_us = ggml_time_us();
     ClearDraftLocked();
 
     chat_msgs_.push_back({"user", effective_input});
@@ -1225,11 +1152,7 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
     std::string response_text;
     ResetUtf8Accumulator();
     int generated_tokens = 0;
-    const double prompt_eval_s =
-            static_cast<double>(t_prompt_eval_end_us - t_prompt_eval_start_us) / 1e6;
     const int64_t t_generation_start_us = ggml_time_us();
-    int64_t decode_total_us = 0;
-    int64_t callback_total_us = 0;
     const struct llama_vocab *vocab = llama_model_get_vocab(model_);
     const int n_ctx = static_cast<int>(llama_n_ctx(ctx_));
     const int context_budget = std::max(0,
@@ -1252,72 +1175,41 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
 
         if (IsStopToken(vocab, token)) {
             if (inference_mode_ == InferenceMode::TOOL_CALLING) {
-                const int64_t t_callback_start_us = ggml_time_us();
                 AppendPieceAndEmitIfValid(common_token_to_piece(ctx_, token, true),
                                           response_text,
                                           callback);
-                callback_total_us += ggml_time_us() - t_callback_start_us;
             }
             break;
         }
 
         common_batch_clear(batch_);
         common_batch_add(batch_, token, n_past_, {0}, true);
-        const int64_t t_decode_start_us = ggml_time_us();
         if (llama_decode(ctx_, batch_) != 0) {
             return BackendStatus::ERROR_GENERATION_FAILED;
         }
-        decode_total_us += ggml_time_us() - t_decode_start_us;
 
         prompt_tokens_.push_back(token);
         n_past_++;
         generated_tokens++;
 
-        const int64_t t_callback_start_us = ggml_time_us();
         AppendPieceAndEmitIfValid(common_token_to_piece(ctx_, token, true),
                                   response_text,
                                   callback);
-        callback_total_us += ggml_time_us() - t_callback_start_us;
     }
 
-    const int64_t t_flush_start_us = ggml_time_us();
     FlushUtf8Accumulator(response_text, callback);
-    callback_total_us += ggml_time_us() - t_flush_start_us;
 
     chat_msgs_.push_back({"assistant", std::move(response_text)});
 
     const int64_t t_end_us = ggml_time_us();
     const double generation_s = static_cast<double>(t_end_us - t_generation_start_us) / 1e6;
-    const double decode_s = static_cast<double>(decode_total_us) / 1e6;
-    const double callback_s = static_cast<double>(callback_total_us) / 1e6;
-    const double model_only_s = std::max(0.0, generation_s - callback_s);
     const double tps = (generated_tokens > 0 && generation_s > 0.0)
                        ? static_cast<double>(generated_tokens) / generation_s
                        : 0.0;
-    const double model_tps = (generated_tokens > 0 && model_only_s > 0.0)
-                             ? static_cast<double>(generated_tokens) / model_only_s
-                             : 0.0;
 
-    char perf_buf[220];
-    std::snprintf(
-            perf_buf,
-            sizeof(perf_buf),
-            "\n\n[perf] prompt_eval %.2fs | gen %.2fs | %.2f tok/s | model %.2f tok/s | cb %.2fs | dec %.2fs",
-            prompt_eval_s,
-            generation_s,
-            tps,
-            model_tps,
-            callback_s,
-            decode_s);
-
-    std::string perf_block(perf_buf);
-    if (!runtime_diag_.empty() && !runtime_diag_emitted_) {
-        perf_block.push_back('\n');
-        perf_block.append(runtime_diag_);
-        runtime_diag_emitted_ = true;
-    }
-    perf_block.push_back('\n');
-    callback(perf_block);
+    char perf_buf[64];
+    std::snprintf(perf_buf, sizeof(perf_buf), "\n\n[perf] %.2f tok/s\n", tps);
+    callback(perf_buf);
 
     return BackendStatus::OK;
 }
