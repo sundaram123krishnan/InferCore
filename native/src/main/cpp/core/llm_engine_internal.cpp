@@ -1,4 +1,5 @@
 #include "llm_engine_internal.h"
+#include "android_cpu_affinity.h"
 #include <algorithm>
 #include <thread>
 
@@ -94,11 +95,11 @@ namespace llm_engine_internal {
                                                const std::vector<int> &core_ids,
                                                const bool strict_cpu,
                                                const uint32_t poll_level) {
-        (void) core_ids;
         struct ggml_threadpool_params tpp = ggml_threadpool_params_default(n_threads);
         tpp.n_threads = n_threads;
         tpp.strict_cpu = strict_cpu;
         tpp.poll = poll_level;
+        android_cpu_affinity::FillGgmlCpuMask(core_ids, tpp.cpumask, GGML_MAX_N_THREADS);
         return ggml_threadpool_new(&tpp);
     }
 

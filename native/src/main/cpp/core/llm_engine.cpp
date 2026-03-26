@@ -1,4 +1,5 @@
 #include "llm_engine.h"
+#include "android_cpu_affinity.h"
 #include "llm_engine_internal.h"
 #include "prompt_templates.h"
 #include "token_utils.h"
@@ -201,8 +202,17 @@ BackendStatus LlmEngine::InitializeBatchLocked(const LlmCtxConfig &cc) {
 }
 
 BackendStatus LlmEngine::InitializeCpuThreadpoolsLocked() {
-    generation_core_ids_.clear();
-    prefill_core_ids_.clear();
+    std::vector<int> ordered_cores = android_cpu_affinity::DetectCoresByMaxFrequency();
+    if (ordered_cores.empty()) {
+        ordered_cores.push_back(0);
+    }
+
+    generation_core_ids_ = llm_engine_internal::SelectTopCores(ordered_cores,
+                                                               generation_thread_count_);
+    prefill_core_ids_ = llm_engine_internal::SelectTopCores(ordered_cores, prefill_thread_count_);
+    if (prefill_core_ids_.empty()) {
+        prefill_core_ids_ = generation_core_ids_;
+    }
 
     threadpool_generation_ = llm_engine_internal::CreateThreadpoolForCores(
             generation_thread_count_,
