@@ -121,7 +121,7 @@ namespace {
         __android_log_print(
                 ANDROID_LOG_WARN,
                 kLogTag,
-                "Falling back to high core IDs due to blocked/unavailable cpufreq sysfs. total_cpus=%d selected=[%s]",
+                "Falling back to high core IDs due to blocked/unavailable cpufreq sysfs.  total_cpus=%d selected=[%s]",
                 total_cpus,
                 JoinCoreIds(fallback).c_str());
 
@@ -180,60 +180,6 @@ std::vector<int> DetectCoresByMaxFrequency() {
             JoinCoreIds(ordered).c_str());
 
     return ordered;
-}
-
-std::vector<int> SelectPerformanceCores(const int desired_count) {
-    std::vector<int> ordered = DetectCoresByMaxFrequency();
-
-    if (desired_count > 0 && static_cast<int>(ordered.size()) > desired_count) {
-        ordered.resize(static_cast<size_t>(desired_count));
-    }
-
-    if (ordered.empty()) {
-        ordered.push_back(0);
-    }
-
-    __android_log_print(
-            ANDROID_LOG_INFO,
-            kLogTag,
-            "Selected cores for binding (N=%d): [%s]",
-            desired_count,
-            JoinCoreIds(ordered).c_str());
-
-    return ordered;
-}
-
-bool BindThreadToCores(const std::vector<int> &core_ids) {
-    cpu_set_t cpuset;
-    CPU_ZERO(&cpuset);
-
-    int bound_count = 0;
-    for (const int core_id: core_ids) {
-        if (core_id >= 0 && core_id < CPU_SETSIZE) {
-            CPU_SET(core_id, &cpuset);
-            bound_count++;
-        }
-    }
-
-    if (bound_count == 0) {
-        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                            "BindThreadToCores: no valid cores in requested set [%s]",
-                            JoinCoreIds(core_ids).c_str());
-        return false;
-    }
-
-    if (sched_setaffinity(0, sizeof(cpuset), &cpuset) != 0) {
-        const int err = errno;
-        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                            "BindThreadToCores failed cores=[%s] errno=%d (%s)",
-                            JoinCoreIds(core_ids).c_str(), err, std::strerror(err));
-        return false;
-    }
-
-    __android_log_print(ANDROID_LOG_INFO, kLogTag,
-                        "BindThreadToCores success cores=[%s]",
-                        JoinCoreIds(core_ids).c_str());
-    return true;
 }
 
 void FillGgmlCpuMask(const std::vector<int> &core_ids, bool *cpumask, const size_t cpumask_size) {

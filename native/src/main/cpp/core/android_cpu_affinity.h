@@ -8,8 +8,6 @@ namespace android_cpu_affinity {
 
 std::vector<int> DetectCoresByMaxFrequency();
 
-bool BindThreadToCores(const std::vector<int> &core_ids);
-
 void FillGgmlCpuMask(const std::vector<int> &core_ids, bool *cpumask, size_t cpumask_size);
 
 }
