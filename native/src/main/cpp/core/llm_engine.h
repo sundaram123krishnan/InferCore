@@ -33,21 +33,19 @@ enum class EngineState {
 
 struct LlmModelConfig {
     std::string model_path;
-    bool use_gpu = true;
+    bool use_gpu = false; // TODO: populate in the settings to toggle + vulkan support
     bool use_mmap = true;
     bool use_mlock = false;
     bool check_tensors = false;
-    int op_offload_min_batch = 24;
 };
 
 struct LlmCtxConfig {
     int n_ctx = 1024;
-    int n_threads = 4;
-    int batch_size = 512;
-    int ubatch_size = 256;
-    bool use_quantized_kv_cache = true;
+    int n_threads = 2;
+    int batch_size = 32;
+    int ubatch_size = 16;
     enum llama_flash_attn_type flash_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
-    int max_gen_tokens = 1024;
+    int max_gen_tokens = 512;
     float temperature = 1.0f;
     int32_t top_k = 64;
     float top_p = 0.95f;

@@ -156,7 +156,6 @@ BackendStatus LlmEngine::InitializeModelAndContextLocked(const LlmModelConfig &m
     }
 
     llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = mc.use_gpu ? 999 : 0;
     mparams.use_mmap = mc.use_mmap;
     mparams.use_mlock = mc.use_mlock;
     mparams.check_tensors = mc.check_tensors; // disabled by default
@@ -247,9 +246,8 @@ BackendStatus LlmEngine::InitializePromptsAndTemplatesLocked(const LlmCtxConfig 
         tool_system_prompt_ = cc.system_prompt;
     }
 
-    system_prompt_ = inference_mode_ == InferenceMode::TOOL_CALLING
-                     ? tool_system_prompt_
-                     : chat_system_prompt_;
+    system_prompt_ = inference_mode_ == InferenceMode::TOOL_CALLING ? tool_system_prompt_
+                                                                    : chat_system_prompt_;
 
     const std::string chat_template_override =
             inference_mode_ == InferenceMode::TOOL_CALLING
@@ -299,9 +297,6 @@ void LlmEngine::ApplyGenerationThreadingLocked() {
     if (threadpool_generation_) {
         llama_attach_threadpool(ctx_, threadpool_generation_, threadpool_generation_);
     }
-    if (!generation_core_ids_.empty()) {
-        android_cpu_affinity::BindThreadToCores(generation_core_ids_);
-    }
 
     llama_set_n_threads(ctx_, generation_thread_count_, generation_thread_count_);
 }
@@ -313,9 +308,6 @@ void LlmEngine::ApplyPrefillThreadingLocked() {
 
     if (threadpool_generation_ && threadpool_prefill_) {
         llama_attach_threadpool(ctx_, threadpool_generation_, threadpool_prefill_);
-    }
-    if (!prefill_core_ids_.empty()) {
-        android_cpu_affinity::BindThreadToCores(prefill_core_ids_);
     }
 
     llama_set_n_threads(ctx_, prefill_thread_count_, prefill_thread_count_);
@@ -546,7 +538,8 @@ LlmEngine::Tokenize(const std::string_view text, const bool add_special,
     }
 
     const size_t max_text_size =
-            static_cast<size_t>(std::numeric_limits<int>::max() - 2 * static_cast<int>(add_special));
+            static_cast<size_t>(std::numeric_limits<int>::max() -
+                                2 * static_cast<int>(add_special));
     if (text.size() > max_text_size) {
         // TODO: No runtime errors should be thrown all error handling through BackendStatus
         throw std::runtime_error("Tokenization failed: input text too large");
@@ -1130,7 +1123,6 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
     }
 
     ApplyGenerationThreadingLocked();
-    const int64_t t_prompt_eval_start_us = ggml_time_us();
 
     const BackendStatus draft_status = PrefillDraftLocked(effective_input, false);
     if (draft_status != BackendStatus::OK && draft_status != BackendStatus::ERROR_BUSY) {
@@ -1159,7 +1151,6 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
         }
     }
 
-    const int64_t t_prompt_eval_end_us = ggml_time_us();
     ClearDraftLocked();
 
     chat_msgs_.push_back({"user", effective_input});
@@ -1171,8 +1162,6 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
     std::string response_text;
     ResetUtf8Accumulator();
     int generated_tokens = 0;
-    const double prompt_eval_s =
-            static_cast<double>(t_prompt_eval_end_us - t_prompt_eval_start_us) / 1e6;
     const int64_t t_generation_start_us = ggml_time_us();
     const struct llama_vocab *vocab = llama_model_get_vocab(model_);
     const int n_ctx = static_cast<int>(llama_n_ctx(ctx_));
@@ -1228,14 +1217,8 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
                        ? static_cast<double>(generated_tokens) / generation_s
                        : 0.0;
 
-    char perf_buf[160];
-    std::snprintf(
-            perf_buf,
-            sizeof(perf_buf),
-            "\n\n[perf] prompt_eval %.2fs | gen %.2fs | %.2f tok/s\n",
-            prompt_eval_s,
-            generation_s,
-            tps);
+    char perf_buf[64];
+    std::snprintf(perf_buf, sizeof(perf_buf), "\n\n[perf] %.2f tok/s\n", tps);
     callback(perf_buf);
 
     return BackendStatus::OK;

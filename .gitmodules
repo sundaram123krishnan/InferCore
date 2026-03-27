@@ -1,9 +1,3 @@
 [submodule "native/src/main/cpp/llama.cpp"]
 	path = native/src/main/cpp/llama.cpp
 	url = https://github.com/ggml-org/llama.cpp
-[submodule "native/src/main/cpp/vulkan-headers"]
-	path = native/src/main/cpp/vulkan-headers
-	url = https://github.com/KhronosGroup/Vulkan-Headers
-[submodule "native/src/main/cpp/stable-diffusion.cpp"]
-	path = native/src/main/cpp/stable-diffusion.cpp
-	url = https://github.com/leejet/stable-diffusion.cpp
