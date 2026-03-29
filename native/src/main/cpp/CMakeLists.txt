@@ -18,18 +18,29 @@ set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(${LLAMA_DIR} llama_build)
 
+set(TEMPLATE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/templates)
+file(READ ${TEMPLATE_DIR}/function_gemma_tool_calling.jinja FUNCTION_GEMMA_TEMPLATE)
+file(READ ${TEMPLATE_DIR}/qwen35_chat.jinja QWEN35_TEMPLATE)
+configure_file(
+        ${TEMPLATE_DIR}/embedded_templates.h.in
+        ${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_templates.h
+        @ONLY
+)
+
 add_library(infercore SHARED
         native-lib.cpp
         core/llm_engine.cpp
         core/llm_engine_internal.cpp
-        core/token_utils.cpp
+        core/utils/token_utils.cpp
+        core/utils/string_utils.cpp
+        core/utils/model_meta.cpp
         core/android_cpu_affinity.cpp
-        core/prompt_templates.cpp
         core/prompt_templates.cpp
 )
 
 target_include_directories(infercore PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_BINARY_DIR}/generated
         ${LLAMA_DIR}/include
         ${LLAMA_DIR}/common
         ${LLAMA_DIR}
