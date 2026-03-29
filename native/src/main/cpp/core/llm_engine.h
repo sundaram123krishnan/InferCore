@@ -53,6 +53,7 @@ struct LlmCtxConfig {
     uint32_t seed = LLAMA_DEFAULT_SEED;
     InferenceMode inference_mode = InferenceMode::CHAT;
     std::string system_prompt;
+    bool enable_draft_prefill = true;
 };
 
 class LlmEngine {
@@ -127,6 +128,7 @@ private:
     std::atomic<bool> is_ready_{false};
     std::atomic<bool> abort_work_{false};
     bool is_background_prefill_ = false;
+    bool draft_prefill_enabled_ = true;
     bool draft_active_ = false;
     int draft_start_n_past_ = 0;
     std::string draft_input_;

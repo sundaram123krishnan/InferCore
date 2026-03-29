@@ -1,0 +1,10 @@
+// Auto-generated from .jinja template files — do not edit directly.
+// Edit the .jinja files in native/src/main/cpp/templates/ instead.
+#ifndef INFERCORE_EMBEDDED_TEMPLATES_H
+#define INFERCORE_EMBEDDED_TEMPLATES_H
+
+constexpr char kFunctionGemmaToolCallingTemplate[] = R"JINJA(@FUNCTION_GEMMA_TEMPLATE@)JINJA";
+
+constexpr char kQwen35ChatTemplate[] = R"JINJA(@QWEN35_TEMPLATE@)JINJA";
+
+#endif // INFERCORE_EMBEDDED_TEMPLATES_H

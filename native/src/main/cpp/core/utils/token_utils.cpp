@@ -1,7 +1,7 @@
 #include "token_utils.h"
 #include <algorithm>
 
-namespace token_utils {
+namespace utils {
     int ComputeCommonPrefixLength(const std::vector<llama_token> &a,
                                   const std::vector<llama_token> &b) {
         const size_t limit = std::min(a.size(), b.size());

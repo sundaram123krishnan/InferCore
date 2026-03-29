@@ -13,6 +13,7 @@ interface NativeInferenceEngine {
         path: String,
         backendType: BackendType,
         inferenceMode: InferenceMode,
+        enableDraftPrefill: Boolean = true,
         callback: LoadStateCallback? = null
     ): NativeStatus
 

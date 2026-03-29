@@ -104,6 +104,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(JNI
                                                                               jstring path,
                                                                               jint backendId,
                                                                               jboolean toolCallingMode,
+                                                                              jboolean enableDraftPrefill,
                                                                               jobject loadStateCallback) {
 
     if (!env || !path) {
@@ -171,6 +172,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(JNI
 
         LlmCtxConfig cc;
         cc.inference_mode = toolCallingMode ? InferenceMode::TOOL_CALLING : InferenceMode::CHAT;
+        cc.enable_draft_prefill = enableDraftPrefill == JNI_TRUE;
 
         LlmEngine::StateListener listener;
         if (notifier) {

@@ -84,6 +84,7 @@ class NativeInferenceGateway(
                 path = config.modelPath,
                 backendType = config.backendType,
                 inferenceMode = config.inferenceMode,
+                enableDraftPrefill = config.enableDraftPrefill,
                 callback = callback
             )
         }
