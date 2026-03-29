@@ -2,7 +2,8 @@
 #include "android_cpu_affinity.h"
 #include "llm_engine_internal.h"
 #include "prompt_templates.h"
-#include "token_utils.h"
+#include "utils/token_utils.h"
+#include <android/log.h>
 #include <algorithm>
 #include <chrono>
 #include <cctype>
@@ -98,6 +99,7 @@ void LlmEngine::ReleaseResourcesLocked() {
     tool_system_prompt_.clear();
     utf8_cache_.clear();
     inference_mode_ = InferenceMode::CHAT;
+    draft_prefill_enabled_ = true;
     n_past_ = 0;
     batch_capacity_ = 0;
     system_prompt_tokens_ = 0;
@@ -237,6 +239,10 @@ BackendStatus LlmEngine::InitializeCpuThreadpoolsLocked() {
 BackendStatus LlmEngine::InitializePromptsAndTemplatesLocked(const LlmCtxConfig &cc) {
     inference_mode_ = cc.inference_mode;
     max_gen_tokens_ = cc.max_gen_tokens;
+    // qwen 3.5 ninja templates are corrupted, hence needs special loading from templates dir
+    const bool is_qwen35_model = prompt_templates::IsQwen35Model(model_);
+    // disable draft prefiling for qwen 3.5 models, partial token removal is not allowed
+    draft_prefill_enabled_ = cc.enable_draft_prefill && !is_qwen35_model;
 
     if (cc.system_prompt.empty()) {
         chat_system_prompt_ = prompt_templates::DefaultSystemPrompt();
@@ -249,10 +255,12 @@ BackendStatus LlmEngine::InitializePromptsAndTemplatesLocked(const LlmCtxConfig 
     system_prompt_ = inference_mode_ == InferenceMode::TOOL_CALLING ? tool_system_prompt_
                                                                     : chat_system_prompt_;
 
-    const std::string chat_template_override =
-            inference_mode_ == InferenceMode::TOOL_CALLING
-            ? prompt_templates::FunctionGemmaToolCallingTemplate()
-            : "";
+    std::string chat_template_override;
+    if (const char *model_template =
+            prompt_templates::ModelSpecificChatTemplate(model_, inference_mode_)) {
+        chat_template_override = model_template;
+    }
+
     chat_templates_ = common_chat_templates_init(model_, chat_template_override);
     if (!chat_templates_) {
         return BackendStatus::ERROR_CONTEXT_CREATION_FAILED;
@@ -631,8 +639,8 @@ std::string LlmEngine::FormatMessageChunk(const std::string_view role,
 
     inputs.messages.push_back(msg);
     inputs.add_generation_prompt = add_assistant;
-    const std::string formatted_new = common_chat_templates_apply(chat_templates_.get(),
-                                                                  inputs).prompt;
+    std::string formatted_new;
+    formatted_new = common_chat_templates_apply(chat_templates_.get(), inputs).prompt;
 
     if (formatted_new.size() >= formatted_past.size()) {
         out.reserve(out.size() + (formatted_new.size() - formatted_past.size()));
@@ -934,6 +942,12 @@ void LlmEngine::FlushUtf8Accumulator(std::string &response_text,
 
 BackendStatus LlmEngine::PrefillDraft(const std::string &draft_input) {
     std::lock_guard<std::mutex> lock(engine_mutex_);
+    if (!draft_prefill_enabled_) {
+        if (draft_active_ || !pending_draft_input_.empty()) {
+            ClearDraftLocked();
+        }
+        return BackendStatus::OK;
+    }
     return PrefillDraftLocked(draft_input, true);
 }
 
@@ -1007,7 +1021,7 @@ BackendStatus LlmEngine::PrefillDraftLocked(const std::string &draft_input,
 
     if (draft_active_) {
         base_n_past = draft_start_n_past_;
-        decode_from_index = token_utils::ComputeCommonPrefixLength(draft_tokens_, new_tokens);
+        decode_from_index = utils::ComputeCommonPrefixLength(draft_tokens_, new_tokens);
 
         if (decode_from_index >= static_cast<int>(new_tokens.size())) {
             decode_from_index = static_cast<int>(new_tokens.size()) - 1;
@@ -1124,12 +1138,17 @@ BackendStatus LlmEngine::Chat(const std::string &user_input,
 
     ApplyGenerationThreadingLocked();
 
-    const BackendStatus draft_status = PrefillDraftLocked(effective_input, false);
-    if (draft_status != BackendStatus::OK && draft_status != BackendStatus::ERROR_BUSY) {
-        return draft_status;
+    BackendStatus draft_status = BackendStatus::OK;
+    if (draft_prefill_enabled_) {
+        draft_status = PrefillDraftLocked(effective_input, false);
+        if (draft_status != BackendStatus::OK && draft_status != BackendStatus::ERROR_BUSY) {
+            return draft_status;
+        }
     }
 
-    const bool used_prefilled_draft = draft_status == BackendStatus::OK && draft_active_ &&
+    const bool used_prefilled_draft = draft_prefill_enabled_ &&
+                                      draft_status == BackendStatus::OK &&
+                                      draft_active_ &&
                                       !draft_tokens_.empty();
 
     if (!used_prefilled_draft) {

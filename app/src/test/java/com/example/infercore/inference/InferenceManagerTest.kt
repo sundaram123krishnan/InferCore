@@ -88,6 +88,7 @@ class InferenceManagerTest {
             path: String,
             backendType: BackendType,
             inferenceMode: InferenceMode,
+            enableDraftPrefill: Boolean,
             callback: NativeInferenceEngine.LoadStateCallback?
         ): NativeStatus {
             loadCalls += 1

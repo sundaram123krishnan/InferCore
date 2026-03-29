@@ -42,6 +42,11 @@ class ModelSessionFeature(
             pattern = "(function[_\\s-]*gemma|gemma[_\\s-]*mobile[_\\s-]*actions)",
             option = RegexOption.IGNORE_CASE
         )
+        // separate handling for qwen3, the architecture is different from rest of the models
+        private val QWEN35_MODEL_REGEX = Regex(
+            pattern = "(qwen\\s*3\\s*[._-]?\\s*5|qwen35)",
+            option = RegexOption.IGNORE_CASE
+        )
     }
 
     private val _state = MutableStateFlow(ModelSessionState())
@@ -107,12 +112,15 @@ class ModelSessionFeature(
 
         _state.update { it.copy(modelError = null) }
         scope.launch(dispatchers.io) {
-            val inferenceMode = resolveInferenceMode(current)
+            val selectedModelName = resolveSelectedModelName(current)
+            val inferenceMode = resolveInferenceMode(selectedModelName)
+            val enableDraftPrefill = !isQwen35Model(selectedModelName)
             val result = loadModel(
                 BackendConfig(
                     modelPath = current.modelPath,
                     backendType = current.backendType,
-                    inferenceMode = inferenceMode
+                    inferenceMode = inferenceMode,
+                    enableDraftPrefill = enableDraftPrefill
                 )
             )
             if (result is InferenceResult.Failure) {
@@ -122,19 +130,24 @@ class ModelSessionFeature(
     }
 
     // TODO: Inference model detection shouldn't be based on model name, maybe add some toggle?
-    private fun resolveInferenceMode(current: ModelSessionState): InferenceMode {
-        val selectedModelName =
-            current.localModels.firstOrNull { it.path == current.modelPath }?.name
-                ?: File(current.modelPath).nameWithoutExtension
-
-        val normalizedModelName =
-            selectedModelName.trim().substringBeforeLast('.', selectedModelName.trim())
-
+    private fun resolveInferenceMode(normalizedModelName: String): InferenceMode {
         return if (TOOL_CALLING_MODEL_REGEX.containsMatchIn(normalizedModelName)) {
             InferenceMode.TOOL_CALLING
         } else {
             InferenceMode.CHAT
         }
+    }
+
+    private fun isQwen35Model(normalizedModelName: String): Boolean {
+        return QWEN35_MODEL_REGEX.containsMatchIn(normalizedModelName)
+    }
+
+    private fun resolveSelectedModelName(current: ModelSessionState): String {
+        val selectedModelName =
+            current.localModels.firstOrNull { it.path == current.modelPath }?.name
+                ?: File(current.modelPath).nameWithoutExtension
+        val trimmedName = selectedModelName.trim()
+        return trimmedName.substringBeforeLast('.', trimmedName)
     }
 
     private fun observeInferenceState(scope: CoroutineScope) {

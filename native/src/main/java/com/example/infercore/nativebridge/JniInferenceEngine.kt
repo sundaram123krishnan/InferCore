@@ -20,10 +20,12 @@ class JniInferenceEngine : NativeInferenceEngine {
         path: String,
         backendType: BackendType,
         inferenceMode: InferenceMode,
+        enableDraftPrefill: Boolean,
         callback: LoadStateCallback?
     ): NativeStatus {
         val isToolCalling = inferenceMode == InferenceMode.TOOL_CALLING
-        val statusCode = loadBackendNative(path, backendType.id, isToolCalling, callback)
+        val statusCode =
+            loadBackendNative(path, backendType.id, isToolCalling, enableDraftPrefill, callback)
         return NativeStatus.fromCode(statusCode)
     }
 
@@ -58,6 +60,7 @@ class JniInferenceEngine : NativeInferenceEngine {
         path: String,
         backendId: Int,
         toolCallingMode: Boolean,
+        enableDraftPrefill: Boolean,
         callback: LoadStateCallback?
     ): Int
 
