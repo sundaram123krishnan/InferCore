@@ -26,12 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.example.infercore.domain.model.LocalModel
-import com.example.infercore.ui.theme.AppShapeTokens
-import com.example.infercore.ui.theme.OutlineVariantDark
-import com.example.infercore.ui.theme.SurfaceContainerLowestDark
+import com.example.infercore.ui.theme.InferCoreTheme
 import com.example.infercore.ui.util.resolveModelLabel
 
 @Composable
@@ -39,14 +36,17 @@ fun LocalModelPicker(
     localModels: List<LocalModel>,
     selectedModelPath: String?,
     onModelSelected: (LocalModel) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val shape = AppShapeTokens.card
-    val borderColor = OutlineVariantDark.copy(alpha = 0.3f)
+
+    val shapes = InferCoreTheme.shapes
+    val dimens = InferCoreTheme.dimens
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+
     val label = resolveModelLabel(
         localModels = localModels,
-        selectedModelPath = selectedModelPath
+        selectedModelPath = selectedModelPath,
     )
     val indicatorColor = MaterialTheme.colorScheme.primary
     val textColor = MaterialTheme.colorScheme.onSurface
@@ -54,51 +54,45 @@ fun LocalModelPicker(
 
     Box(modifier = modifier.fillMaxWidth()) {
         Surface(
-            tonalElevation = 0.dp,
-            shape = shape,
-            color = SurfaceContainerLowestDark,
-            border = BorderStroke(1.dp, borderColor),
+            tonalElevation = dimens.elevationNone,
+            shape = shapes.card,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(dimens.borderThin, borderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(
-                    elevation = 2.dp,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.5f),
-                    spotColor = Color.Black.copy(alpha = 0.5f)
-                )
-                .padding(vertical = 14.dp)
+                .padding(vertical = dimens.spaceMd),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = localModels.isNotEmpty()) { expanded = true }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = dimens.spaceMd, vertical = dimens.spaceSm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(4.dp)
-                        .background(indicatorColor, CircleShape)
+                        .size(dimens.spaceXs)
+                        .background(indicatorColor, CircleShape),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(dimens.spaceSm))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = textColor
+                    color = textColor,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(dimens.spaceSm))
                 Text(
-                    text = "▾",
+                    text = "\u25BE",
                     style = MaterialTheme.typography.bodySmall,
-                    color = iconColor
+                    color = iconColor,
                 )
             }
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            properties = PopupProperties(usePlatformDefaultWidth = true)
+            properties = PopupProperties(usePlatformDefaultWidth = true),
         ) {
             localModels.forEach { model ->
                 DropdownMenuItem(
@@ -106,7 +100,7 @@ fun LocalModelPicker(
                     onClick = {
                         expanded = false
                         onModelSelected(model)
-                    }
+                    },
                 )
             }
         }
