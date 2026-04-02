@@ -9,13 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 
 @Composable
-fun ChatScreen(
-    modifier: Modifier = Modifier,
-    viewModel: ChatViewModel = hiltViewModel()
-) {
+fun ChatScreen(modifier: Modifier = Modifier, viewModel: ChatViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
-    val tokens = ChatScreenDefaults.tokens
+    val tokens = chatScreenTokens
 
     LaunchedEffect(uiState.messages.size, uiState.messages.lastOrNull()?.content) {
         if (uiState.messages.isNotEmpty()) {
