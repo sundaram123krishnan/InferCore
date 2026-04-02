@@ -57,6 +57,8 @@ dependencies {
     androidTestImplementation(composeBom)
 
     implementation(libs.androidx.material3)
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
 
     // Android Studio Preview support
     implementation(libs.androidx.ui.tooling.preview)
