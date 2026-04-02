@@ -12,9 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.LocalModel
+import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 internal fun ModelControlSection(
@@ -44,7 +44,7 @@ internal fun ModelControlSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
+                    .padding(top = InferCoreTheme.dimens.spaceSm),
                 textAlign = TextAlign.Center
             )
         }
