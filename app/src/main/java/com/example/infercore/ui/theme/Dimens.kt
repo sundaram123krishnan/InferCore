@@ -25,9 +25,7 @@ data class InferCoreDimens(
     val chatMessageSpacing: Dp = 6.dp,
     val chatBubblePadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     val chatBubbleMaxWidth: Dp = 320.dp,
-    val chatInputInnerPadding: PaddingValues = PaddingValues(
-        horizontal = 8.dp, vertical = 8.dp
-    ),
+    val chatInputInnerPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
     val chatInputSpacing: Dp = 10.dp,
 
     val iconSizeSm: Dp = 16.dp,
@@ -58,10 +56,8 @@ data class InferCoreDimens(
     val cardPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     val cardSpacing: Dp = 12.dp,
 
-    // ── Model picker ──────────────────────────────────────────────────
     val modelPickerMaxWidth: Dp = 250.dp,
 
-    // ── Settings ────────────────────────────────────────────────────
     val settingsItemPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     val settingsSectionSpacing: Dp = 24.dp,
     val sliderHeight: Dp = 48.dp,
