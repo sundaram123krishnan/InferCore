@@ -1,31 +1,33 @@
 package com.example.infercore.ui.chat
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import com.example.infercore.ui.theme.InferCoreTheme
 
+
+@Immutable
 data class ChatScreenTokens(
     val listContentPadding: PaddingValues,
     val messageSpacing: Dp,
-    val inputPadding: Dp,
+    val inputPadding: PaddingValues,
     val inputSpacing: Dp,
     val inputElevation: Dp,
-    val bubbleCornerRadius: Dp,
-    val bubbleTailRadius: Dp,
     val bubblePadding: PaddingValues,
-    val bubbleMaxWidth: Dp
+    val bubbleMaxWidth: Dp,
 )
 
-object ChatScreenDefaults {
-    val tokens = ChatScreenTokens(
-        listContentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        messageSpacing = 6.dp,
-        inputPadding = 10.dp,
-        inputSpacing = 10.dp,
-        inputElevation = 2.dp,
-        bubbleCornerRadius = 24.dp,
-        bubbleTailRadius = 12.dp,
-        bubblePadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        bubbleMaxWidth = 320.dp
-    )
-}
+val chatScreenTokens: ChatScreenTokens
+    @Composable get() {
+        val d = InferCoreTheme.dimens
+        return ChatScreenTokens(
+            listContentPadding = d.chatListPadding,
+            messageSpacing = d.chatMessageSpacing,
+            inputPadding = d.chatInputInnerPadding,
+            inputSpacing = d.chatInputSpacing,
+            inputElevation = d.elevationLow,
+            bubblePadding = d.chatBubblePadding,
+            bubbleMaxWidth = d.chatBubbleMaxWidth,
+        )
+    }
