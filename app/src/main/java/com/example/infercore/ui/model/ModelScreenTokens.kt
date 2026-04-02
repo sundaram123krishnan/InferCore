@@ -1,27 +1,31 @@
 package com.example.infercore.ui.model
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.example.infercore.ui.theme.AppShapeTokens
+import com.example.infercore.ui.theme.InferCoreTheme
 
-
+@Immutable
 data class ModelScreenTokens(
     val screenPadding: Dp,
     val sectionSpacing: Dp,
     val headerPadding: Dp,
     val headerSpacing: Dp,
     val pickerMaxWidth: Dp,
-    val headerShape: Shape
+    val headerShape: Shape,
 )
 
-object ModelScreenDefaults {
-    val tokens = ModelScreenTokens(
-        screenPadding = 0.dp,
-        sectionSpacing = 4.dp,
-        headerPadding = 6.dp,
-        headerSpacing = 10.dp,
-        pickerMaxWidth = 250.dp,
-        headerShape = AppShapeTokens.card
-    )
-}
+val modelScreenTokens: ModelScreenTokens
+    @Composable get() {
+        val d = InferCoreTheme.dimens
+        val s = InferCoreTheme.shapes
+        return ModelScreenTokens(
+            screenPadding = d.screenPaddingHorizontal,
+            sectionSpacing = d.spaceXs,
+            headerPadding = d.spaceXs,
+            headerSpacing = d.chatInputSpacing,
+            pickerMaxWidth = d.modelPickerMaxWidth,
+            headerShape = s.card,
+        )
+    }

@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.LazyListState
+import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 internal fun ChatScreenContent(
@@ -19,35 +19,35 @@ internal fun ChatScreenContent(
     tokens: ChatScreenTokens,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    val thinkingAssistantIndex = state.messages.indexOfLast { message ->
-        message.role == ChatRole.Assistant &&
-            message.content == ChatMessage.AssistantThinkingPlaceholder
-    }
-    val hasPendingAssistant = thinkingAssistantIndex >= 0
+    val dimens = InferCoreTheme.dimens
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(dimens.spaceLg))
         ChatMessagesList(
             messages = state.messages,
             listState = listState,
-            thinkingAssistantIndex = if (hasPendingAssistant) thinkingAssistantIndex else -1,
             tokens = tokens,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
         ChatErrorText(
             message = state.lastError,
-            modifier = Modifier.padding(horizontal = tokens.inputPadding)
+            modifier = Modifier.padding(horizontal = dimens.spaceSm),
         )
         ChatInputBar(
             inputText = state.inputText,
             inferenceState = state.inferenceState,
-            hasPendingAssistantPlaceholder = hasPendingAssistant,
             onInputChange = onInputChange,
             onSend = onSend,
             tokens = tokens,
-            modifier = Modifier.padding(PaddingValues(start = 6.dp, end = 6.dp, bottom = 6.dp))
+            modifier = Modifier.padding(
+                PaddingValues(
+                    start = dimens.spaceSm,
+                    end = dimens.spaceSm,
+                    bottom = dimens.spaceXs,
+                ),
+            ),
         )
         Spacer(Modifier.navigationBarsPadding())
     }

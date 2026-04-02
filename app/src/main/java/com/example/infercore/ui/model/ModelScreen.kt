@@ -20,7 +20,7 @@ import java.io.File
 fun ModelScreen(modifier: Modifier = Modifier, viewModel: ModelViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val tokens = ModelScreenDefaults.tokens
+    val tokens = modelScreenTokens
 
     val previousState = remember { mutableStateOf<InferenceState?>(null) }
     LaunchedEffect(uiState.inferenceState) {

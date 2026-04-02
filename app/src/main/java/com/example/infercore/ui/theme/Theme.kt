@@ -1,5 +1,3 @@
-// For theming: https://materialkolor.com/?color_seed=FF68A500&dark_mode=true&selected_preset_id=res-0&package_name=com.example.app
-
 package com.example.infercore.ui.theme
 
 import androidx.compose.foundation.background
@@ -10,59 +8,83 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 
-private val LightColorScheme = lightColorScheme(
-    primary = PrimaryLight,
-    onPrimary = OnPrimaryLight,
-    primaryContainer = PrimaryContainerLight,
-    onPrimaryContainer = OnPrimaryContainerLight,
-    inversePrimary = InversePrimaryLight,
-    secondary = SecondaryLight,
-    onSecondary = OnSecondaryLight,
-    secondaryContainer = SecondaryContainerLight,
-    onSecondaryContainer = OnSecondaryContainerLight,
-    tertiary = TertiaryLight,
-    onTertiary = OnTertiaryLight,
-    tertiaryContainer = TertiaryContainerLight,
-    onTertiaryContainer = OnTertiaryContainerLight,
-    background = BackgroundLight,
-    onBackground = OnBackgroundLight,
-    surface = SurfaceLight,
-    onSurface = OnSurfaceLight,
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = OnSurfaceVariantLight,
-    surfaceTint = SurfaceTintLight,
-    inverseSurface = InverseSurfaceLight,
-    inverseOnSurface = InverseOnSurfaceLight,
-    error = ErrorLight,
-    onError = OnErrorLight,
-    errorContainer = ErrorContainerLight,
-    onErrorContainer = OnErrorContainerLight,
-    outline = OutlineLight,
-    outlineVariant = OutlineVariantLight,
-    scrim = ScrimLight,
-    surfaceBright = SurfaceBrightLight,
-    surfaceContainer = SurfaceContainerLight,
-    surfaceContainerHigh = SurfaceContainerHighLight,
-    surfaceContainerHighest = SurfaceContainerHighestLight,
-    surfaceContainerLow = SurfaceContainerLowLight,
-    surfaceContainerLowest = SurfaceContainerLowestLight,
-    surfaceDim = SurfaceDimLight,
-    primaryFixed = PrimaryFixed,
-    primaryFixedDim = PrimaryFixedDim,
-    onPrimaryFixed = OnPrimaryFixed,
-    onPrimaryFixedVariant = OnPrimaryFixedVariant,
-    secondaryFixed = SecondaryFixed,
-    secondaryFixedDim = SecondaryFixedDim,
-    onSecondaryFixed = OnSecondaryFixed,
-    onSecondaryFixedVariant = OnSecondaryFixedVariant,
-    tertiaryFixed = TertiaryFixed,
-    tertiaryFixedDim = TertiaryFixedDim,
-    onTertiaryFixed = OnTertiaryFixed,
-    onTertiaryFixedVariant = OnTertiaryFixedVariant,
+// ═════════════════════════════════════════════════════════════════════════
+// Semantic color set — app-specific colors beyond Material 3
+// ═════════════════════════════════════════════════════════════════════════
+
+@Immutable
+data class InferCoreColors(
+    // Chat bubbles
+    val userBubble: Color,
+    val userBubbleBorder: Color,
+    val assistantBubble: Color,
+
+    // Thinking blocks
+    val thinkingBlock: Color,
+    val thinkingBorder: Color,
+
+    // Tool calling
+    val toolCallAccent: Color,
+    val toolCallBackground: Color,
+
+    // Code rendering
+    val codeBlock: Color,
+    val codeBlockBorder: Color,
+
+    // Status indicators
+    val success: Color,
+    val warning: Color,
+    val info: Color,
+    val statusReady: Color,
+    val statusLoading: Color,
+    val statusError: Color,
+    val statusIdle: Color,
+
+    // Shimmer / skeleton loading
+    val shimmerBase: Color,
+    val shimmerHighlight: Color,
+
+    // Surfaces
+    val drawerSurface: Color,
+    val divider: Color,
 )
+
+val LocalInferCoreColors = staticCompositionLocalOf {
+    InferCoreColors(
+        userBubble = Color.Unspecified,
+        userBubbleBorder = Color.Unspecified,
+        assistantBubble = Color.Unspecified,
+        thinkingBlock = Color.Unspecified,
+        thinkingBorder = Color.Unspecified,
+        toolCallAccent = Color.Unspecified,
+        toolCallBackground = Color.Unspecified,
+        codeBlock = Color.Unspecified,
+        codeBlockBorder = Color.Unspecified,
+        success = Color.Unspecified,
+        warning = Color.Unspecified,
+        info = Color.Unspecified,
+        statusReady = Color.Unspecified,
+        statusLoading = Color.Unspecified,
+        statusError = Color.Unspecified,
+        statusIdle = Color.Unspecified,
+        shimmerBase = Color.Unspecified,
+        shimmerHighlight = Color.Unspecified,
+        drawerSurface = Color.Unspecified,
+        divider = Color.Unspecified,
+    )
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Material 3 color schemes
+// ═════════════════════════════════════════════════════════════════════════
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
@@ -115,32 +137,176 @@ private val DarkColorScheme = darkColorScheme(
     onTertiaryFixedVariant = OnTertiaryFixedVariant,
 )
 
+private val LightColorScheme = lightColorScheme(
+    primary = PrimaryLight,
+    onPrimary = OnPrimaryLight,
+    primaryContainer = PrimaryContainerLight,
+    onPrimaryContainer = OnPrimaryContainerLight,
+    inversePrimary = InversePrimaryLight,
+    secondary = SecondaryLight,
+    onSecondary = OnSecondaryLight,
+    secondaryContainer = SecondaryContainerLight,
+    onSecondaryContainer = OnSecondaryContainerLight,
+    tertiary = TertiaryLight,
+    onTertiary = OnTertiaryLight,
+    tertiaryContainer = TertiaryContainerLight,
+    onTertiaryContainer = OnTertiaryContainerLight,
+    background = BackgroundLight,
+    onBackground = OnBackgroundLight,
+    surface = SurfaceLight,
+    onSurface = OnSurfaceLight,
+    surfaceVariant = SurfaceVariantLight,
+    onSurfaceVariant = OnSurfaceVariantLight,
+    surfaceTint = SurfaceTintLight,
+    inverseSurface = InverseSurfaceLight,
+    inverseOnSurface = InverseOnSurfaceLight,
+    error = ErrorLight,
+    onError = OnErrorLight,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = OnErrorContainerLight,
+    outline = OutlineLight,
+    outlineVariant = OutlineVariantLight,
+    scrim = ScrimLight,
+    surfaceBright = SurfaceBrightLight,
+    surfaceContainer = SurfaceContainerLight,
+    surfaceContainerHigh = SurfaceContainerHighLight,
+    surfaceContainerHighest = SurfaceContainerHighestLight,
+    surfaceContainerLow = SurfaceContainerLowLight,
+    surfaceContainerLowest = SurfaceContainerLowestLight,
+    surfaceDim = SurfaceDimLight,
+    primaryFixed = PrimaryFixed,
+    primaryFixedDim = PrimaryFixedDim,
+    onPrimaryFixed = OnPrimaryFixed,
+    onPrimaryFixedVariant = OnPrimaryFixedVariant,
+    secondaryFixed = SecondaryFixed,
+    secondaryFixedDim = SecondaryFixedDim,
+    onSecondaryFixed = OnSecondaryFixed,
+    onSecondaryFixedVariant = OnSecondaryFixedVariant,
+    tertiaryFixed = TertiaryFixed,
+    tertiaryFixedDim = TertiaryFixedDim,
+    onTertiaryFixed = OnTertiaryFixed,
+    onTertiaryFixedVariant = OnTertiaryFixedVariant,
+)
+
+// ═════════════════════════════════════════════════════════════════════════
+// Semantic color instances
+// ═════════════════════════════════════════════════════════════════════════
+
+private val DarkInferCoreColors = InferCoreColors(
+    userBubble = SemanticDark.userBubble,
+    userBubbleBorder = SemanticDark.userBubbleBorder,
+    assistantBubble = SemanticDark.assistantBubble,
+    thinkingBlock = SemanticDark.thinkingBlock,
+    thinkingBorder = SemanticDark.thinkingBorder,
+    toolCallAccent = SemanticDark.toolCallAccent,
+    toolCallBackground = SemanticDark.toolCallBackground,
+    codeBlock = SemanticDark.codeBlock,
+    codeBlockBorder = SemanticDark.codeBlockBorder,
+    success = SemanticDark.success,
+    warning = SemanticDark.warning,
+    info = SemanticDark.info,
+    statusReady = SemanticDark.statusReady,
+    statusLoading = SemanticDark.statusLoading,
+    statusError = SemanticDark.statusError,
+    statusIdle = SemanticDark.statusIdle,
+    shimmerBase = SemanticDark.shimmerBase,
+    shimmerHighlight = SemanticDark.shimmerHighlight,
+    drawerSurface = SemanticDark.drawerSurface,
+    divider = SemanticDark.divider,
+)
+
+private val LightInferCoreColors = InferCoreColors(
+    userBubble = SemanticLight.userBubble,
+    userBubbleBorder = SemanticLight.userBubbleBorder,
+    assistantBubble = SemanticLight.assistantBubble,
+    thinkingBlock = SemanticLight.thinkingBlock,
+    thinkingBorder = SemanticLight.thinkingBorder,
+    toolCallAccent = SemanticLight.toolCallAccent,
+    toolCallBackground = SemanticLight.toolCallBackground,
+    codeBlock = SemanticLight.codeBlock,
+    codeBlockBorder = SemanticLight.codeBlockBorder,
+    success = SemanticLight.success,
+    warning = SemanticLight.warning,
+    info = SemanticLight.info,
+    statusReady = SemanticLight.statusReady,
+    statusLoading = SemanticLight.statusLoading,
+    statusError = SemanticLight.statusError,
+    statusIdle = SemanticLight.statusIdle,
+    shimmerBase = SemanticLight.shimmerBase,
+    shimmerHighlight = SemanticLight.shimmerHighlight,
+    drawerSurface = SemanticLight.drawerSurface,
+    divider = SemanticLight.divider,
+)
+
+// ═════════════════════════════════════════════════════════════════════════
+// Theme composable + accessor object
+// ═════════════════════════════════════════════════════════════════════════
+
 @Composable
-fun InferCoreTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun InferCoreTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = InferCoreTypography,
-        shapes = InferCoreShapes,
-        content = content
-    )
+    val inferCoreColors = if (darkTheme) DarkInferCoreColors else LightInferCoreColors
+    val dimens = InferCoreDimens()
+    val shapeTokens = InferCoreShapeTokens()
+
+    CompositionLocalProvider(
+        LocalInferCoreColors provides inferCoreColors,
+        LocalInferCoreDimens provides dimens,
+        LocalInferCoreShapes provides shapeTokens,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = InferCoreTypography,
+            shapes = InferCoreM3Shapes,
+            content = content,
+        )
+    }
 }
 
+/**
+ * Convenience accessor for InferCore design tokens.
+ *
+ * Usage:
+ * ```
+ * val bubbleColor = InferCoreTheme.colors.userBubble
+ * val padding = InferCoreTheme.dimens.spaceLg
+ * val shape = InferCoreTheme.shapes.card
+ * ```
+ */
+object InferCoreTheme {
+    val colors: InferCoreColors
+        @Composable @ReadOnlyComposable
+        get() = LocalInferCoreColors.current
+
+    val dimens: InferCoreDimens
+        @Composable @ReadOnlyComposable
+        get() = LocalInferCoreDimens.current
+
+    val shapes: InferCoreShapeTokens
+        @Composable @ReadOnlyComposable
+        get() = LocalInferCoreShapes.current
+}
+
+/**
+ * App-level surface with a subtle gradient overlay for depth.
+ */
 @Composable
 fun InferCoreSurface(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme.background
-    val colorScheme = MaterialTheme.colorScheme
     val overlay = Brush.linearGradient(
         listOf(
-            colorScheme.primary.copy(alpha = 0.08f),
-            colorScheme.background.copy(alpha = 0.0f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+            MaterialTheme.colorScheme.background.copy(alpha = 0.0f),
         )
     )
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(base)
-            .background(overlay)
+            .background(overlay),
     ) {
         content()
     }
