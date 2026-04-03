@@ -18,7 +18,7 @@ import com.example.infercore.ui.util.splitPerf
 
 @Composable
 fun ChatBubble(
-    message: ChatMessage, tokens: ChatScreenTokens, bubbleState: ChatBubbleState = ChatBubbleState.Idle,
+    message: ChatMessage, tokens: ChatScreenTokens, messageState: MessageState = MessageState.Idle,
 ) {
     when (message.role) {
         ChatRole.User -> {
@@ -35,7 +35,7 @@ fun ChatBubble(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                AssistantBubble(message = message, bubbleState = bubbleState)
+                AssistantBubble(message = message, messageState = messageState)
             }
         }
     }
@@ -63,7 +63,7 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
 }
 
 @Composable
-private fun AssistantBubble(message: ChatMessage, bubbleState: ChatBubbleState) {
+private fun AssistantBubble(message: ChatMessage, messageState: MessageState) {
     val dimens = InferCoreTheme.dimens
     val (bodyText, perfText) = splitPerf(message.content)
 
@@ -72,10 +72,10 @@ private fun AssistantBubble(message: ChatMessage, bubbleState: ChatBubbleState) 
             .fillMaxWidth()
             .padding(vertical = dimens.spaceXxs),
     ) {
-        when (bubbleState) {
-            ChatBubbleState.Thinking -> ThinkingShimmer()
-            ChatBubbleState.ExecutingTool -> ThinkingShimmer() // TODO: Tool calling has a separate state
-            ChatBubbleState.Generating, ChatBubbleState.Idle -> {
+        when (messageState) {
+            MessageState.Thinking -> ThinkingShimmer()
+            MessageState.ExecutingTool -> ThinkingShimmer() // TODO: Tool calling has a separate state
+            MessageState.Generating, MessageState.Idle -> {
                 Text(
                     text = bodyText,
                     style = MaterialTheme.typography.bodyLarge,
