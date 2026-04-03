@@ -1,16 +1,23 @@
 package com.example.infercore.ui.chat
 
 enum class ChatRole {
-    System,
     User,
-    Assistant
+    Assistant,
 }
 
-data class ChatMessage(
-    val role: ChatRole,
-    val content: String
-) {
-    companion object {
-        const val AssistantThinkingPlaceholder = "<assistant_thinking>"
-    }
+sealed interface MessageState {
+    data object Idle : MessageState
+    data object Thinking : MessageState
+    data object Generating : MessageState
+    data object ExecutingTool : MessageState
 }
+
+private var nextMessageId: Long = 0L
+    get() = field++
+
+data class ChatMessage(
+    val id: Long = nextMessageId,
+    val role: ChatRole,
+    val content: String,
+    val messageState: MessageState = MessageState.Idle,
+)

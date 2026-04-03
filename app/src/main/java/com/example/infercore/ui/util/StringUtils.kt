@@ -7,8 +7,6 @@ fun truncateModelName(name: String): String {
     if (name.length <= MAX_CHARS) {
         return name
     }
-
-    val visibleChars = (MAX_CHARS - ELLIPSIS.length).coerceAtLeast(1)
-    val trimPrefixRegex = Regex("^.*(?=.{${visibleChars}}$)")
-    return name.replace(trimPrefixRegex, ELLIPSIS)
+    // truncate it from right, so (model_name.....)
+    return name.take(MAX_CHARS - ELLIPSIS.length) + ELLIPSIS
 }

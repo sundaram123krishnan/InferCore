@@ -1,5 +1,7 @@
 package com.example.infercore.ui.util
+
 import com.example.infercore.domain.inference.InferenceState
+import com.example.infercore.ui.model.ModelError
 
 fun InferenceState.toStatusText(): String {
     return when (this) {
@@ -11,9 +13,6 @@ fun InferenceState.toStatusText(): String {
     }
 }
 
-fun resolveStatusText(
-    modelError: String?,
-    inferenceState: InferenceState
-): String {
-    return modelError?.takeIf { it.isNotBlank() } ?: inferenceState.toStatusText()
+fun resolveStatusText(modelError: ModelError?, inferenceState: InferenceState): String {
+    return modelError?.message ?: inferenceState.toStatusText()
 }

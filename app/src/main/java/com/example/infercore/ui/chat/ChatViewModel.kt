@@ -32,7 +32,7 @@ class ChatViewModel @Inject constructor(
     private val inputFeature = ChatInputFeature()
     private val historyFeature = ChatHistoryFeature()
     private val inferenceFeature = ChatInferenceFeature(
-        observeInferenceState = ObserveChatInferenceStateUseCase(inferenceGateway)
+        observeInferenceState = ObserveChatInferenceStateUseCase(inferenceGateway),
     )
     private val generationFeature = ChatGenerationFeature(
         generateChatResponse = GenerateChatResponseUseCase(inferenceGateway),
@@ -63,8 +63,8 @@ class ChatViewModel @Inject constructor(
             inputText = "",
             lastError = null,
             inferenceState = InferenceState.Idle,
-            messages = listOf(ChatMessage(ChatRole.System, "You are a helpful assistant."))
-        )
+            messages = emptyList()
+        ),
     )
 
     init {
@@ -85,20 +85,25 @@ class ChatViewModel @Inject constructor(
         }
 
         draftPrefillFeature.onSendTriggered()
-        val assistantIndex = historyFeature.appendUserMessageWithAssistantPlaceholder(messageText)
+        val assistantId = historyFeature.appendUserAndPendingAssistant(messageText)
         inputFeature.clearInput()
-        inferenceFeature.clearError()
+        inferenceFeature.clearError() // TODO: Rethink this behavior, i get an error and it would stay until new input is sent
 
         generationFeature.generate(
             scope = viewModelScope,
             prompt = messageText,
-            onTokenBatch = { text ->
-                historyFeature.updateAssistantMessage(assistantIndex, text)
+            onUpdate = { update ->
+                update.newState?.let { historyFeature.updateMessageState(assistantId, it) }
+                when {
+                    update.error != null -> {
+                        historyFeature.updateContent(assistantId, "")
+                        inferenceFeature.setError(update.error)
+                    }
+                    update.text != null -> {
+                        historyFeature.updateContent(assistantId, update.text)
+                    }
+                }
             },
-            onFailure = { error ->
-                historyFeature.updateAssistantMessage(assistantIndex, "")
-                inferenceFeature.setError(error)
-            }
         )
     }
 }
