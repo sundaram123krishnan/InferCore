@@ -9,7 +9,7 @@ data class ModelUiState(
     val modelPath: String,
     val backendType: BackendType,
     val inferenceState: InferenceState,
-    val modelError: String?,
+    val modelError: ModelError?,
     val localModels: List<LocalModel>,
     val availableModels: List<ModelInfo>,
     val searchState: SearchState,
