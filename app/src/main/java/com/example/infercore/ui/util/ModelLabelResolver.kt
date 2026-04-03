@@ -1,11 +1,16 @@
 package com.example.infercore.ui.util
 
 import com.example.infercore.domain.model.LocalModel
+import java.io.File
 
-fun resolveModelLabel(
-    localModels: List<LocalModel>,
-    selectedModelPath: String?
-): String {
+fun resolveModelName(localModels: List<LocalModel>, modelPath: String): String {
+    val raw = localModels.firstOrNull { it.path == modelPath }?.name
+        ?: File(modelPath).nameWithoutExtension
+    val trimmed = raw.trim()
+    return trimmed.substringBeforeLast('.', trimmed)
+}
+
+fun resolveModelLabel(localModels: List<LocalModel>, selectedModelPath: String?): String {
     if (localModels.isEmpty()) {
         return "No models"
     }
