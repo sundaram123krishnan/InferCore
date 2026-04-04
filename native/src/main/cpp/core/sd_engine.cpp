@@ -8,7 +8,7 @@ SdEngine::~SdEngine() {
     UnloadModel();
 }
 // TODO: Image generation
-BackendStatus SdEngine::LoadModel(const SdConfig &config) {
+BackendStatus SdEngine::LoadModel(const SdConfig& config) {
 
     if (!std::filesystem::exists(config.model_path)) {
         return BackendStatus::ERROR_FILE_NOT_FOUND;
@@ -27,7 +27,8 @@ BackendStatus SdEngine::LoadModel(const SdConfig &config) {
     sd_ctx_ = new_sd_ctx(&params);
 
     if (sd_ctx_ == nullptr) {
-        return BackendStatus::ERROR_MODEL_LOAD_FAILED;;
+        return BackendStatus::ERROR_MODEL_LOAD_FAILED;
+        ;
     }
 
     return BackendStatus::OK;
