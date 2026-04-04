@@ -4,7 +4,7 @@
 #include <string>
 
 namespace utils {
-    std::string ToLowerAscii(std::string value);
+std::string ToLowerAscii(std::string value);
 }
 
 #endif

@@ -1,35 +1,26 @@
 #ifndef INFERCORE_LLM_ENGINE_H
 #define INFERCORE_LLM_ENGINE_H
 
-#include "llama.h"
 #include "backend_status.h"
 #include "chat.h"
+#include "llama.h"
 #include "sampling.h"
-#include <string>
-#include <string_view>
-#include <vector>
-#include <functional>
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_set>
+#include <vector>
 
-enum class InferenceMode {
-    CHAT = 0,
-    TOOL_CALLING = 1
-};
+enum class InferenceMode { CHAT = 0, TOOL_CALLING = 1 };
 
-enum class EngineState {
-    UNINITIALIZED = 0,
-    LOADING = 1,
-    PREFILLING = 2,
-    READY = 3,
-    ERROR = 4
-};
+enum class EngineState { UNINITIALIZED = 0, LOADING = 1, PREFILLING = 2, READY = 3, ERROR = 4 };
 
 struct LlmModelConfig {
     std::string model_path;
@@ -57,19 +48,18 @@ struct LlmCtxConfig {
 };
 
 class LlmEngine {
-public:
+  public:
     using StateListener = std::function<void(EngineState, BackendStatus)>;
 
     LlmEngine();
 
     ~LlmEngine();
 
-    BackendStatus LoadModel(const LlmModelConfig &mc, const LlmCtxConfig &cc);
+    BackendStatus LoadModel(const LlmModelConfig& mc, const LlmCtxConfig& cc);
 
     BackendStatus PrefillSystemPrompt();
 
-    BackendStatus LoadModelAsync(const LlmModelConfig &mc, const LlmCtxConfig &cc,
-                                 StateListener listener = nullptr);
+    BackendStatus LoadModelAsync(const LlmModelConfig& mc, const LlmCtxConfig& cc, StateListener listener = nullptr);
 
     void UnloadModel();
 
@@ -79,18 +69,17 @@ public:
 
     [[nodiscard]] EngineState GetState() const;
 
-    BackendStatus
-    Chat(const std::string &user_input, std::function<void(const std::string &)> callback);
+    BackendStatus Chat(const std::string& user_input, std::function<void(const std::string&)> callback);
 
-    BackendStatus PrefillDraft(const std::string &draft_input);
+    BackendStatus PrefillDraft(const std::string& draft_input);
 
     void ResetChat();
 
     void RequestCancel();
 
-private:
-    llama_model *model_ = nullptr;
-    llama_context *ctx_ = nullptr;
+  private:
+    llama_model* model_ = nullptr;
+    llama_context* ctx_ = nullptr;
     common_sampler_ptr sampler_;
     common_chat_templates_ptr chat_templates_;
     llama_batch batch_ = {0};
@@ -140,47 +129,41 @@ private:
     void AbortAndJoinLoadThread();
     void ReleaseResourcesLocked();
     void ResetChatLocked();
-    BackendStatus InitializeModelAndContextLocked(const LlmModelConfig &mc,
-                                                  const LlmCtxConfig &cc);
-    BackendStatus InitializeBatchLocked(const LlmCtxConfig &cc);
+    BackendStatus InitializeModelAndContextLocked(const LlmModelConfig& mc, const LlmCtxConfig& cc);
+    BackendStatus InitializeBatchLocked(const LlmCtxConfig& cc);
     BackendStatus InitializeCpuThreadpoolsLocked();
-    BackendStatus InitializePromptsAndTemplatesLocked(const LlmCtxConfig &cc);
-    BackendStatus InitializeSamplerLocked(const LlmCtxConfig &cc);
+    BackendStatus InitializePromptsAndTemplatesLocked(const LlmCtxConfig& cc);
+    BackendStatus InitializeSamplerLocked(const LlmCtxConfig& cc);
     void ApplyGenerationThreadingLocked();
     void ApplyPrefillThreadingLocked();
-    BackendStatus PrefillDraftLocked(const std::string &draft_input, bool allow_debounce);
-    BackendStatus WaitUntilReadyForChat(const std::string &user_input,
-                                        std::string &effective_input);
+    BackendStatus PrefillDraftLocked(const std::string& draft_input, bool allow_debounce);
+    BackendStatus WaitUntilReadyForChat(const std::string& user_input, std::string& effective_input);
     bool PrefillSystemPromptLocked();
     void ClearDraftLocked();
     bool RollbackDraftToPositionLocked(int target_n_past);
-    bool BuildDraftTokensLocked(const std::string &draft_input, std::vector<llama_token> &tokens_out);
+    bool BuildDraftTokensLocked(const std::string& draft_input, std::vector<llama_token>& tokens_out);
 
     bool EnsureContextCapacity(int incoming_tokens);
 
-    bool DecodeTokensInBatches(const std::vector<llama_token> &tokens, llama_pos start_pos,
-                               bool compute_last_logit);
+    bool DecodeTokensInBatches(const std::vector<llama_token>& tokens, llama_pos start_pos, bool compute_last_logit);
 
-    [[nodiscard]] std::vector<llama_token>
-    Tokenize(std::string_view text, bool add_special, bool parse_special) const;
+    [[nodiscard]] std::vector<llama_token> Tokenize(std::string_view text, bool add_special, bool parse_special) const;
 
-    [[nodiscard]] std::string
-    FormatMessageChunk(std::string_view role, std::string_view content,
-                       bool add_assistant) const;
+    [[nodiscard]] std::string FormatMessageChunk(std::string_view role, std::string_view content,
+                                                 bool add_assistant) const;
 
-    [[nodiscard]] const char *GetSystemRole() const;
+    [[nodiscard]] const char* GetSystemRole() const;
 
     void RewindToSystemPrompt();
     void RefreshCustomStopIds();
     [[nodiscard]] bool IsCustomStopToken(llama_token token) const;
-    [[nodiscard]] bool IsStopToken(const struct llama_vocab *vocab, llama_token token) const;
+    [[nodiscard]] bool IsStopToken(const struct llama_vocab* vocab, llama_token token) const;
 
     void ResetUtf8Accumulator();
-    bool ConsumeUtf8Bytes(const char *bytes, size_t len);
-    void AppendPieceAndEmitIfValid(std::string_view piece, std::string &response_text,
-                                   const std::function<void(const std::string &)> &callback);
-    void FlushUtf8Accumulator(std::string &response_text,
-                              const std::function<void(const std::string &)> &callback);
+    bool ConsumeUtf8Bytes(const char* bytes, size_t len);
+    void AppendPieceAndEmitIfValid(std::string_view piece, std::string& response_text,
+                                   const std::function<void(const std::string&)>& callback);
+    void FlushUtf8Accumulator(std::string& response_text, const std::function<void(const std::string&)>& callback);
 };
 
 #endif

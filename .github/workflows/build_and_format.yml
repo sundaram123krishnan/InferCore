@@ -17,19 +17,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Install clang-format
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-format
+      - name: Install clang-format-22
+        run: pip install clang-format==22.1.2
 
       - name: Check C++ formatting
         run: |
-          # only my native files, no llama.cpp
+          # only project-owned native files, not the llama.cpp submodule
           files=$(find native/src/main/cpp \
             -path native/src/main/cpp/llama.cpp -prune -o \
             \( -name '*.cpp' -o -name '*.h' \) -print)
 
-          clang-format-18 --dry-run --Werror $files
+          clang-format --dry-run --Werror $files
 
   build:
     name: Build & Test
