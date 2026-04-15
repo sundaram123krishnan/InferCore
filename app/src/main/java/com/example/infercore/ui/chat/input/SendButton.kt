@@ -1,4 +1,4 @@
-package com.example.infercore.ui.chat
+package com.example.infercore.ui.chat.input
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +32,7 @@ fun SendButton(
     FloatingActionButton(
         onClick = when (inferenceState) {
             is InferenceState.Ready -> onSend
-            else -> ({ }) // TODO: if idle, show toast??
+            else -> ({ })
         },
         modifier = modifier,
         shape = CircleShape,
@@ -56,12 +56,14 @@ fun SendButton(
             horizontalArrangement = Arrangement.Center,
         ) {
             when (inferenceState) {
+                is InferenceState.Switching,
                 is InferenceState.Generating -> {
                     CircularProgressIndicator(
                         Modifier.size(dimens.iconSizeMd),
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
+
                 is InferenceState.Loading,
                 is InferenceState.Ready,
                 is InferenceState.Idle,
