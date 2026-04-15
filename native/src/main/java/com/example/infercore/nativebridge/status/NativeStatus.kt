@@ -1,9 +1,6 @@
 package com.example.infercore.nativebridge.status
 
-enum class NativeStatus(
-    override val code: Int,
-    override val message: String
-) : NativeResponse {
+enum class NativeStatus(override val code: Int, override val message: String) : NativeResponse {
 
     OK(0, "Success"),
     ERROR_FILE_NOT_FOUND(1, "File not found at the specified path."),
@@ -20,6 +17,9 @@ enum class NativeStatus(
     ERROR_CANCELLED(12, "Generation was cancelled."),
     ERROR_BUSY(13, "Engine is still loading or prefilling."),
     ERROR_INVALID_MODEL_FORMAT(14, "Model file must have a .gguf extension."),
+    ERROR_SAVE_SESSION_FAILED(15, "Failed to save session state to disk."),
+    ERROR_LOAD_SESSION_FAILED(16, "Failed to load session state from disk."),
+    ERROR_JNI_EXCEPTION(17, "An unexpected exception occurred at the JNI boundary."),
     ERROR_UNKNOWN(99, "An unknown internal error occurred.");
 
     companion object {

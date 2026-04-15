@@ -21,11 +21,14 @@ class JniInferenceEngine : NativeInferenceEngine {
         backendType: BackendType,
         inferenceMode: InferenceMode,
         enableDraftPrefill: Boolean,
+        systemSessionCachePath: String?,
         callback: LoadStateCallback?
     ): NativeStatus {
         val isToolCalling = inferenceMode == InferenceMode.TOOL_CALLING
-        val statusCode =
-            loadBackendNative(path, backendType.id, isToolCalling, enableDraftPrefill, callback)
+        val statusCode = loadBackendNative(
+            path, backendType.id, isToolCalling, enableDraftPrefill,
+            systemSessionCachePath ?: "", callback
+        )
         return NativeStatus.fromCode(statusCode)
     }
 
@@ -35,7 +38,7 @@ class JniInferenceEngine : NativeInferenceEngine {
             val statusCode = generateResponseNative(prompt, listener)
             NativeStatus.fromCode(statusCode)
         } catch (_: Throwable) {
-            NativeStatus.ERROR_UNKNOWN
+            NativeStatus.ERROR_JNI_EXCEPTION
         }
     }
 
@@ -43,7 +46,7 @@ class JniInferenceEngine : NativeInferenceEngine {
         return try {
             NativeStatus.fromCode(prefillDraftNative(prompt))
         } catch (_: Throwable) {
-            NativeStatus.ERROR_UNKNOWN
+            NativeStatus.ERROR_JNI_EXCEPTION
         }
     }
 
@@ -52,7 +55,7 @@ class JniInferenceEngine : NativeInferenceEngine {
             val statusCode = unloadNative()
             NativeStatus.fromCode(statusCode)
         } catch (_: Throwable) {
-            NativeStatus.ERROR_UNKNOWN
+            NativeStatus.ERROR_JNI_EXCEPTION
         }
     }
 
@@ -61,6 +64,7 @@ class JniInferenceEngine : NativeInferenceEngine {
         backendId: Int,
         toolCallingMode: Boolean,
         enableDraftPrefill: Boolean,
+        systemSessionCachePath: String,
         callback: LoadStateCallback?
     ): Int
 
@@ -73,7 +77,26 @@ class JniInferenceEngine : NativeInferenceEngine {
         return try {
             NativeStatus.fromCode(cancelNative())
         } catch (_: Throwable) {
-            NativeStatus.ERROR_UNKNOWN
+            NativeStatus.ERROR_JNI_EXCEPTION
         }
     }
+
+    override fun saveSession(path: String): NativeStatus {
+        return try {
+            NativeStatus.fromCode(saveSessionNative(path))
+        } catch (_: Throwable) {
+            NativeStatus.ERROR_JNI_EXCEPTION
+        }
+    }
+
+    override fun loadSession(path: String): NativeStatus {
+        return try {
+            NativeStatus.fromCode(loadSessionNative(path))
+        } catch (_: Throwable) {
+            NativeStatus.ERROR_JNI_EXCEPTION
+        }
+    }
+
+    private external fun saveSessionNative(path: String): Int
+    private external fun loadSessionNative(path: String): Int
 }

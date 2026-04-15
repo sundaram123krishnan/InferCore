@@ -31,7 +31,7 @@ struct LlmModelConfig {
 };
 
 struct LlmCtxConfig {
-    int n_ctx = 1024;
+    int n_ctx = 0;
     int n_threads = 2;
     int batch_size = 32;
     int ubatch_size = 16;
@@ -45,6 +45,7 @@ struct LlmCtxConfig {
     InferenceMode inference_mode = InferenceMode::CHAT;
     std::string system_prompt;
     bool enable_draft_prefill = true;
+    std::string system_session_cache_path; // if non-empty, cache/restore system prompt KV
 };
 
 class LlmEngine {
@@ -77,6 +78,10 @@ class LlmEngine {
 
     void RequestCancel();
 
+    BackendStatus SaveSession(const std::string& path);
+
+    BackendStatus LoadSession(const std::string& path);
+
   private:
     llama_model* model_ = nullptr;
     llama_context* ctx_ = nullptr;
@@ -91,6 +96,7 @@ class LlmEngine {
     std::string system_prompt_;
     std::string chat_system_prompt_;
     std::string tool_system_prompt_;
+    std::string system_session_cache_path_;
     std::string utf8_cache_;
     InferenceMode inference_mode_ = InferenceMode::CHAT;
 

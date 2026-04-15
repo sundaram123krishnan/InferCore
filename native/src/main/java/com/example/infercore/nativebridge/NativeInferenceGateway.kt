@@ -4,12 +4,14 @@ import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.GenerationEvent
-import com.example.infercore.domain.inference.InferenceError
 import com.example.infercore.domain.inference.InferenceGateway
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.nativebridge.status.NativeEngineState
 import com.example.infercore.nativebridge.status.NativeStatus
+import com.example.infercore.nativebridge.status.toInferenceError
+import com.example.infercore.nativebridge.status.toInferenceResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,34 +40,65 @@ class NativeInferenceGateway(
         private const val TOKEN_FLUSH_INTERVAL_MS: Long = 40L
     }
 
+    private enum class Phase { VACANT, LOADING, PREFILLING, READY }
+
     private val callbackScope = CoroutineScope(SupervisorJob() + dispatcher)
     private val stateMutex: Mutex = Mutex()
     private val generationMutex: Mutex = Mutex()
     private val _state: MutableStateFlow<InferenceState> = MutableStateFlow(InferenceState.Idle)
     override val state: StateFlow<InferenceState> = _state.asStateFlow()
 
-    private var currentBackend: BackendType? = null
-    private var isLoaded: Boolean = false
-    private var loadInProgress: Boolean = false
+    private var phase: Phase = Phase.VACANT
+    private var activeBackendType: BackendType? = null
+    private var activeMode: InferenceMode? = null
+    private var activeModelPathValue: String? = null
+
+    private fun setVacant() {
+        phase = Phase.VACANT
+        activeBackendType = null
+        activeMode = null
+        activeModelPathValue = null
+    }
+
+    private fun setPhase(p: Phase, backend: BackendType, mode: InferenceMode) {
+        phase = p
+        activeBackendType = backend
+        activeMode = mode
+    }
+
+
+    private fun wrapState(
+        newState: InferenceState,
+        keepSwitching: Boolean = _state.value is InferenceState.Switching
+    ): InferenceState =
+        if (keepSwitching) InferenceState.Switching(newState) else newState
+
+    private fun resolveInferenceState(): InferenceState {
+        val backend = activeBackendType
+        return when (phase) {
+            Phase.VACANT -> InferenceState.Idle
+            Phase.LOADING -> InferenceState.Loading
+            Phase.PREFILLING, Phase.READY -> if (backend != null) InferenceState.Ready(
+                backend,
+                activeMode ?: InferenceMode.CHAT
+            ) else InferenceState.Idle
+        }
+    }
 
     override suspend fun load(config: BackendConfig): InferenceResult<Unit> {
-        // TODO: For now only llama.cpp is supported.
         if (config.backendType != BackendType.LLAMA) {
-            val error = InferenceError.UnsupportedBackend(config.backendType)
+            val error = NativeStatus.ERROR_UNSUPPORTED_BACKEND.toInferenceError()
             stateMutex.withLock {
+                setVacant()
                 _state.value = InferenceState.Error(error)
-                isLoaded = false
-                loadInProgress = false
-                currentBackend = null
             }
             return InferenceResult.Failure(error)
         }
 
         stateMutex.withLock {
-            _state.value = InferenceState.Loading
-            isLoaded = false
-            loadInProgress = true
-            currentBackend = null
+            setPhase(Phase.LOADING, config.backendType, config.inferenceMode)
+            activeModelPathValue = config.modelPath
+            _state.value = wrapState(InferenceState.Loading)
         }
 
         logger.i("Loading ${config.backendType.displayName} backend from ${config.modelPath}")
@@ -75,7 +108,13 @@ class NativeInferenceGateway(
             val engineState = NativeEngineState.fromCode(stateCode)
             val nativeStatus = NativeStatus.fromCode(statusCode)
             callbackScope.launch {
-                handleLoadStateUpdate(config.backendType, engineState, nativeStatus, completion)
+                handleLoadStateUpdate(
+                    config.backendType,
+                    config.inferenceMode,
+                    engineState,
+                    nativeStatus,
+                    completion
+                )
             }
         }
 
@@ -85,6 +124,7 @@ class NativeInferenceGateway(
                 backendType = config.backendType,
                 inferenceMode = config.inferenceMode,
                 enableDraftPrefill = config.enableDraftPrefill,
+                systemSessionCachePath = config.systemSessionCachePath,
                 callback = callback
             )
         }
@@ -92,9 +132,7 @@ class NativeInferenceGateway(
         if (status != NativeStatus.OK) {
             val result = status.toInferenceResult()
             stateMutex.withLock {
-                isLoaded = false
-                loadInProgress = false
-                currentBackend = null
+                setVacant()
                 if (result is InferenceResult.Failure) {
                     logger.e("Native async load failed to start: ${result.error.message}")
                     _state.value = InferenceState.Error(result.error)
@@ -131,13 +169,13 @@ class NativeInferenceGateway(
     override fun generateStream(prompt: String): Flow<GenerationEvent> = channelFlow {
         generationMutex.withLock {
             val canGenerate = stateMutex.withLock {
-                if (!isLoaded && !loadInProgress) {
-                    val error = InferenceError.NotInitialized
+                if (phase == Phase.VACANT) {
+                    val error = NativeStatus.ERROR_NOT_INITIALIZED.toInferenceError()
                     _state.value = InferenceState.Error(error)
                     trySend(GenerationEvent.Failed(error))
                     return@withLock false
                 }
-                _state.value = InferenceState.Generating
+                _state.value = wrapState(InferenceState.Generating)
                 true
             }
             if (!canGenerate) {
@@ -187,26 +225,15 @@ class NativeInferenceGateway(
             stateMutex.withLock {
                 when (result) {
                     is InferenceResult.Success -> {
-                        val backend = currentBackend
-                        _state.value = when {
-                            isLoaded && backend != null -> InferenceState.Ready(backend)
-                            loadInProgress -> InferenceState.Loading
-                            else -> InferenceState.Idle
-                        }
+                        _state.value = wrapState(resolveInferenceState())
                         trySend(GenerationEvent.Completed)
                     }
 
                     is InferenceResult.Failure -> {
-                        logger.e("Native generation failed: ${result.error.message}")
-                        if (status == NativeStatus.ERROR_BUSY) {
-                            val backend = currentBackend
-                            _state.value = if (backend != null && isLoaded) {
-                                InferenceState.Ready(backend)
-                            } else {
-                                InferenceState.Loading
-                            }
+                        _state.value = if (status == NativeStatus.ERROR_BUSY) {
+                            wrapState(resolveInferenceState())
                         } else {
-                            _state.value = InferenceState.Error(result.error)
+                            InferenceState.Error(result.error)
                         }
                         trySend(GenerationEvent.Failed(result.error))
                     }
@@ -222,8 +249,8 @@ class NativeInferenceGateway(
 
     override suspend fun unload(): InferenceResult<Unit> {
         val shouldUnload = stateMutex.withLock {
-            if (!isLoaded && !loadInProgress) {
-                _state.value = InferenceState.Idle
+            if (phase == Phase.VACANT) {
+                _state.value = wrapState(InferenceState.Idle)
                 false
             } else {
                 true
@@ -238,10 +265,8 @@ class NativeInferenceGateway(
         return status.toInferenceResult().also { result ->
             stateMutex.withLock {
                 if (result is InferenceResult.Success) {
-                    isLoaded = false
-                    loadInProgress = false
-                    currentBackend = null
-                    _state.value = InferenceState.Idle
+                    setVacant()
+                    _state.value = wrapState(InferenceState.Idle)
                 } else if (result is InferenceResult.Failure) {
                     logger.e("Native unload failed: ${result.error.message}")
                     _state.value = InferenceState.Error(result.error)
@@ -250,10 +275,40 @@ class NativeInferenceGateway(
         }
     }
 
-    override fun activeBackend(): BackendType? = currentBackend
+    override fun notifySwitching() {
+        _state.value = InferenceState.Switching(InferenceState.Idle)
+    }
+
+    override fun activeBackend(): BackendType? = activeBackendType
+
+    override fun activeInferenceMode(): InferenceMode? = activeMode
+
+    override fun activeModelPath(): String? = activeModelPathValue
+
+    override suspend fun saveSession(path: String): InferenceResult<Unit> {
+        val status = withContext(dispatcher) { engine.saveSession(path) }
+        return if (status == NativeStatus.OK) {
+            InferenceResult.Success(Unit)
+        } else {
+            val result = status.toInferenceResult()
+            if (result is InferenceResult.Failure) logger.e("saveSession failed: ${result.error.message}")
+            result
+        }
+    }
+
+    override suspend fun loadSession(path: String): InferenceResult<Unit> {
+        val status = withContext(dispatcher) { engine.loadSession(path) }
+        return if (status == NativeStatus.OK) {
+            InferenceResult.Success(Unit)
+        } else {
+            val result = status.toInferenceResult()
+            if (result is InferenceResult.Failure) logger.e("loadSession failed: ${result.error.message}")
+            result
+        }
+    }
 
     private suspend fun handleLoadStateUpdate(
-        backendType: BackendType,
+        backendType: BackendType, mode: InferenceMode,
         engineState: NativeEngineState,
         status: NativeStatus,
         completion: CompletableDeferred<InferenceResult<Unit>>
@@ -261,11 +316,9 @@ class NativeInferenceGateway(
         when (engineState) {
             NativeEngineState.UNINITIALIZED -> {
                 stateMutex.withLock {
-                    isLoaded = false
-                    loadInProgress = false
-                    currentBackend = null
+                    setVacant()
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = InferenceState.Idle
+                        _state.value = wrapState(InferenceState.Idle)
                     }
                 }
                 if (!completion.isCompleted) {
@@ -275,23 +328,21 @@ class NativeInferenceGateway(
 
             NativeEngineState.LOADING -> {
                 stateMutex.withLock {
-                    isLoaded = false
-                    loadInProgress = true
-                    currentBackend = null
+                    setPhase(Phase.LOADING, backendType, mode)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = InferenceState.Loading
+                        _state.value = wrapState(InferenceState.Loading)
                     }
                 }
             }
 
             NativeEngineState.PREFILLING -> {
                 stateMutex.withLock {
-                    // Expose Ready to keep chat seamless while KV prefill runs in background.
-                    isLoaded = true
-                    loadInProgress = true
-                    currentBackend = backendType
+                    setPhase(Phase.PREFILLING, backendType, mode)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = InferenceState.Ready(backendType)
+                        _state.value = wrapState(
+                            InferenceState.Ready(backendType, mode),
+                            keepSwitching = _state.value is InferenceState.Switching && mode == InferenceMode.TOOL_CALLING
+                        )
                     }
                 }
                 if (!completion.isCompleted) {
@@ -301,11 +352,12 @@ class NativeInferenceGateway(
 
             NativeEngineState.READY -> {
                 stateMutex.withLock {
-                    loadInProgress = false
-                    isLoaded = true
-                    currentBackend = backendType
+                    setPhase(Phase.READY, backendType, mode)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = InferenceState.Ready(backendType)
+                        _state.value = wrapState(
+                            InferenceState.Ready(backendType, mode),
+                            keepSwitching = _state.value is InferenceState.Switching && mode == InferenceMode.TOOL_CALLING
+                        )
                     }
                 }
                 if (!completion.isCompleted) {
@@ -321,9 +373,7 @@ class NativeInferenceGateway(
                 }).toInferenceResult()
 
                 stateMutex.withLock {
-                    isLoaded = false
-                    loadInProgress = false
-                    currentBackend = null
+                    setVacant()
                     if (result is InferenceResult.Failure) {
                         logger.e("Native load failed: ${result.error.message}")
                         _state.value = InferenceState.Error(result.error)
@@ -337,17 +387,4 @@ class NativeInferenceGateway(
         }
     }
 
-    private fun NativeStatus.toInferenceResult(): InferenceResult<Unit> {
-        return when (this) {
-            NativeStatus.OK -> InferenceResult.Success(Unit)
-            NativeStatus.ERROR_NOT_INITIALIZED -> InferenceResult.Failure(InferenceError.NotInitialized)
-            NativeStatus.ERROR_CANCELLED -> InferenceResult.Failure(
-                InferenceError.BackendFailure(code, message)
-            )
-
-            else -> InferenceResult.Failure(
-                InferenceError.BackendFailure(code, message)
-            )
-        }
-    }
 }

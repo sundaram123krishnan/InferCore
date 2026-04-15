@@ -4,5 +4,6 @@ data class BackendConfig(
     val modelPath: String,
     val backendType: BackendType,
     val inferenceMode: InferenceMode = InferenceMode.CHAT,
-    val enableDraftPrefill: Boolean = true
+    val enableDraftPrefill: Boolean = true,
+    val systemSessionCachePath: String? = null,
 )
