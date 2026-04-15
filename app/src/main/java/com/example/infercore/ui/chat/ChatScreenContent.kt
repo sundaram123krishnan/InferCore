@@ -10,13 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.example.infercore.ui.chat.input.ChatErrorText
+import com.example.infercore.ui.chat.input.ChatInputBar
+import com.example.infercore.ui.chat.list.ChatMessagesList
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 internal fun ChatScreenContent(
-    state: ChatUiState,
-    listState: LazyListState,
-    tokens: ChatScreenTokens,
+    state: ChatUiState, listState: LazyListState, tokens: ChatScreenTokens,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
