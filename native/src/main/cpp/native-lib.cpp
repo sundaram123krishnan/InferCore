@@ -7,99 +7,96 @@
 #include <string>
 
 namespace {
-    std::mutex g_engine_mutex;
-    std::shared_ptr<LlmEngine> g_llm_engine;
-    JavaVM *g_java_vm = nullptr;
+std::mutex g_engine_mutex;
+std::shared_ptr<LlmEngine> g_llm_engine;
+JavaVM* g_java_vm = nullptr;
 
-    [[nodiscard]] bool IsTerminalEngineState(const EngineState state) {
-        return state == EngineState::READY || state == EngineState::ERROR ||
-               state == EngineState::UNINITIALIZED;
-    }
+[[nodiscard]] bool IsTerminalEngineState(const EngineState state) {
+    return state == EngineState::READY || state == EngineState::ERROR || state == EngineState::UNINITIALIZED;
+}
 
-    class JniLoadStateNotifier {
-    public:
-        JniLoadStateNotifier(JavaVM *vm, jobject callback_global, const jmethodID on_state_method) :
-                vm_(vm), callback_global_(callback_global), on_state_method_(on_state_method) {}
+class JniLoadStateNotifier {
+  public:
+    JniLoadStateNotifier(JavaVM* vm, jobject callback_global, const jmethodID on_state_method) :
+        vm_(vm), callback_global_(callback_global), on_state_method_(on_state_method) {}
 
-        ~JniLoadStateNotifier() { Release(); }
+    ~JniLoadStateNotifier() { Release(); }
 
-        void Notify(const EngineState state, const BackendStatus status) {
-            if (!vm_ || !callback_global_ || !on_state_method_ || released_.load()) {
+    void Notify(const EngineState state, const BackendStatus status) {
+        if (!vm_ || !callback_global_ || !on_state_method_ || released_.load()) {
+            return;
+        }
+
+        JNIEnv* env = nullptr;
+        bool attached = false;
+        if (vm_->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+            if (vm_->AttachCurrentThread(&env, nullptr) != JNI_OK) {
                 return;
             }
+            attached = true;
+        }
 
-            JNIEnv *env = nullptr;
-            bool attached = false;
-            if (vm_->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) {
-                if (vm_->AttachCurrentThread(&env, nullptr) != JNI_OK) {
+        env->CallVoidMethod(callback_global_, on_state_method_, static_cast<jint>(state), static_cast<jint>(status));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+
+        if (IsTerminalEngineState(state)) {
+            Release(env);
+        }
+
+        if (attached) {
+            vm_->DetachCurrentThread();
+        }
+    }
+
+  private:
+    void Release(JNIEnv* env = nullptr) {
+        if (released_.exchange(true) || !callback_global_) {
+            return;
+        }
+
+        bool attached = false;
+        JNIEnv* release_env = env;
+        if (!release_env) {
+            if (!vm_) {
+                callback_global_ = nullptr;
+                return;
+            }
+            if (vm_->GetEnv(reinterpret_cast<void**>(&release_env), JNI_VERSION_1_6) != JNI_OK) {
+                if (vm_->AttachCurrentThread(&release_env, nullptr) != JNI_OK) {
+                    callback_global_ = nullptr;
                     return;
                 }
                 attached = true;
             }
-
-            env->CallVoidMethod(callback_global_, on_state_method_, static_cast<jint>(state),
-                                static_cast<jint>(status));
-            if (env->ExceptionCheck()) {
-                env->ExceptionClear();
-            }
-
-            if (IsTerminalEngineState(state)) {
-                Release(env);
-            }
-
-            if (attached) {
-                vm_->DetachCurrentThread();
-            }
         }
 
-    private:
-        void Release(JNIEnv *env = nullptr) {
-            if (released_.exchange(true) || !callback_global_) {
-                return;
-            }
+        release_env->DeleteGlobalRef(callback_global_);
+        callback_global_ = nullptr;
 
-            bool attached = false;
-            JNIEnv *release_env = env;
-            if (!release_env) {
-                if (!vm_) {
-                    callback_global_ = nullptr;
-                    return;
-                }
-                if (vm_->GetEnv(reinterpret_cast<void **>(&release_env), JNI_VERSION_1_6) !=
-                    JNI_OK) {
-                    if (vm_->AttachCurrentThread(&release_env, nullptr) != JNI_OK) {
-                        callback_global_ = nullptr;
-                        return;
-                    }
-                    attached = true;
-                }
-            }
-
-            release_env->DeleteGlobalRef(callback_global_);
-            callback_global_ = nullptr;
-
-            if (attached) {
-                vm_->DetachCurrentThread();
-            }
+        if (attached) {
+            vm_->DetachCurrentThread();
         }
+    }
 
-        JavaVM *vm_ = nullptr;
-        jobject callback_global_ = nullptr;
-        jmethodID on_state_method_ = nullptr;
-        std::atomic<bool> released_{false};
-    };
+    JavaVM* vm_ = nullptr;
+    jobject callback_global_ = nullptr;
+    jmethodID on_state_method_ = nullptr;
+    std::atomic<bool> released_{false};
+};
 } // namespace
 
 extern "C" {
 
-JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     g_java_vm = vm;
     return JNI_VERSION_1_6;
 }
 
 JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(
-        JNIEnv *env, jobject, jstring path, jint backendId, jboolean toolCallingMode,
-        jboolean enableDraftPrefill, jstring systemSessionCachePath, jobject loadStateCallback) {
+    JNIEnv* env, jobject, jstring path, jint backendId, jboolean toolCallingMode, jboolean enableDraftPrefill,
+    jstring systemSessionCachePath, jobject loadStateCallback) {
 
     if (!env || !path) {
         return static_cast<jint>(BackendStatus::ERROR_UNKNOWN);
@@ -118,7 +115,7 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
         engine = g_llm_engine;
     }
 
-    const char *c_path = env->GetStringUTFChars(path, nullptr);
+    const char* c_path = env->GetStringUTFChars(path, nullptr);
     if (!c_path) {
         if (env->ExceptionCheck()) {
             env->ExceptionClear();
@@ -154,8 +151,7 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
             return static_cast<jint>(BackendStatus::ERROR_UNKNOWN);
         }
 
-        notifier = std::make_shared<JniLoadStateNotifier>(g_java_vm, callbackGlobalRef,
-                                                          onStateMethod);
+        notifier = std::make_shared<JniLoadStateNotifier>(g_java_vm, callbackGlobalRef, onStateMethod);
     }
 
     BackendStatus status = BackendStatus::ERROR_UNKNOWN;
@@ -168,7 +164,7 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
         cc.inference_mode = toolCallingMode ? InferenceMode::TOOL_CALLING : InferenceMode::CHAT;
         cc.enable_draft_prefill = enableDraftPrefill == JNI_TRUE;
         if (systemSessionCachePath) {
-            const char *c_cache = env->GetStringUTFChars(systemSessionCachePath, nullptr);
+            const char* c_cache = env->GetStringUTFChars(systemSessionCachePath, nullptr);
             if (c_cache) {
                 cc.system_session_cache_path = c_cache;
                 env->ReleaseStringUTFChars(systemSessionCachePath, c_cache);
@@ -196,9 +192,8 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     return static_cast<jint>(status);
 }
 
-JNIEXPORT jint JNICALL
-Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNative(
-        JNIEnv *env, jobject, jstring jPrompt, jobject callback) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNative(
+    JNIEnv* env, jobject, jstring jPrompt, jobject callback) {
 
     if (!env || !jPrompt || !callback) {
         return static_cast<jint>(BackendStatus::ERROR_UNKNOWN);
@@ -213,7 +208,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNativ
         return static_cast<jint>(BackendStatus::ERROR_NOT_INITIALIZED);
     }
 
-    const char *prompt = env->GetStringUTFChars(jPrompt, nullptr);
+    const char* prompt = env->GetStringUTFChars(jPrompt, nullptr);
     if (!prompt) {
         if (env->ExceptionCheck()) {
             env->ExceptionClear();
@@ -242,8 +237,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNativ
         return static_cast<jint>(BackendStatus::ERROR_UNKNOWN);
     }
 
-    std::function<void(const std::string &)> callback_wrapper = [env, callback, onTokenMethod](
-            const std::string &text) {
+    std::function<void(const std::string&)> callback_wrapper = [env, callback, onTokenMethod](const std::string& text) {
         jstring jText = env->NewStringUTF(text.c_str());
         if (jText) {
             env->CallVoidMethod(callback, onTokenMethod, jText);
@@ -261,9 +255,8 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNativ
     return static_cast<jint>(status);
 }
 
-JNIEXPORT jint JNICALL
-Java_com_example_infercore_nativebridge_JniInferenceEngine_prefillDraftNative(
-        JNIEnv *env, jobject, jstring jDraftText) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_prefillDraftNative(
+    JNIEnv* env, jobject, jstring jDraftText) {
     if (!env || !jDraftText) {
         return static_cast<jint>(BackendStatus::ERROR_UNKNOWN);
     }
@@ -277,7 +270,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_prefillDraftNative(
         return static_cast<jint>(BackendStatus::ERROR_NOT_INITIALIZED);
     }
 
-    const char *draft_text = env->GetStringUTFChars(jDraftText, nullptr);
+    const char* draft_text = env->GetStringUTFChars(jDraftText, nullptr);
     if (!draft_text) {
         if (env->ExceptionCheck()) {
             env->ExceptionClear();
@@ -292,8 +285,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_prefillDraftNative(
     return static_cast<jint>(status);
 }
 
-JNIEXPORT jint JNICALL
-Java_com_example_infercore_nativebridge_JniInferenceEngine_cancelNative(JNIEnv *, jobject) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_cancelNative(JNIEnv*, jobject) {
     std::shared_ptr<LlmEngine> engine;
     {
         std::lock_guard<std::mutex> lock(g_engine_mutex);
@@ -306,8 +298,7 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_cancelNative(JNIEnv *
     return static_cast<jint>(BackendStatus::ERROR_NOT_INITIALIZED);
 }
 
-JNIEXPORT jint JNICALL
-Java_com_example_infercore_nativebridge_JniInferenceEngine_unloadNative(JNIEnv *, jobject) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_unloadNative(JNIEnv*, jobject) {
     std::shared_ptr<LlmEngine> engine_to_unload;
     {
         std::lock_guard<std::mutex> lock(g_engine_mutex);
@@ -320,8 +311,9 @@ Java_com_example_infercore_nativebridge_JniInferenceEngine_unloadNative(JNIEnv *
     return static_cast<jint>(BackendStatus::OK);
 }
 
-JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_saveSessionNative(
-        JNIEnv *env, jobject, jstring jPath) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_saveSessionNative(JNIEnv* env,
+                                                                                                    jobject,
+                                                                                                    jstring jPath) {
     if (!env || !jPath) {
         return static_cast<jint>(BackendStatus::ERROR_SAVE_SESSION_FAILED);
     }
@@ -333,7 +325,7 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     if (!engine) {
         return static_cast<jint>(BackendStatus::ERROR_NOT_INITIALIZED);
     }
-    const char *path = env->GetStringUTFChars(jPath, nullptr);
+    const char* path = env->GetStringUTFChars(jPath, nullptr);
     if (!path) {
         return static_cast<jint>(BackendStatus::ERROR_SAVE_SESSION_FAILED);
     }
@@ -342,8 +334,9 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     return static_cast<jint>(status);
 }
 
-JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_loadSessionNative(
-        JNIEnv *env, jobject, jstring jPath) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_loadSessionNative(JNIEnv* env,
+                                                                                                    jobject,
+                                                                                                    jstring jPath) {
     if (!env || !jPath) {
         return static_cast<jint>(BackendStatus::ERROR_LOAD_SESSION_FAILED);
     }
@@ -355,7 +348,7 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     if (!engine) {
         return static_cast<jint>(BackendStatus::ERROR_NOT_INITIALIZED);
     }
-    const char *path = env->GetStringUTFChars(jPath, nullptr);
+    const char* path = env->GetStringUTFChars(jPath, nullptr);
     if (!path) {
         return static_cast<jint>(BackendStatus::ERROR_LOAD_SESSION_FAILED);
     }
@@ -363,5 +356,4 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     env->ReleaseStringUTFChars(jPath, path);
     return static_cast<jint>(status);
 }
-
 }
