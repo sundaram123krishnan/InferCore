@@ -7,28 +7,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 sealed interface TopBarAction {
     data object OpenMenu : TopBarAction
     data object OpenSettings : TopBarAction
-    data object ToggleInferenceMode : TopBarAction
 }
 
 enum class TopBarComponent {
-    IconButton,
-    InferenceModeChip,
+    ModeIndicator,
+    ActionButton,
 }
 
 data class TopBarItem(
     val component: TopBarComponent,
     val icon: ImageVector? = null,
     val contentDescription: String = "",
-    val action: TopBarAction,
+    val action: TopBarAction? = null,
 )
 
-val topBarActionItems: List<TopBarItem> = listOf(
+val topBarItems: List<TopBarItem> = listOf(
+    TopBarItem(component = TopBarComponent.ModeIndicator),
     TopBarItem(
-        component = TopBarComponent.InferenceModeChip,
-        action = TopBarAction.ToggleInferenceMode,
-    ),
-    TopBarItem(
-        component = TopBarComponent.IconButton,
+        component = TopBarComponent.ActionButton,
         icon = Icons.Default.Settings,
         contentDescription = "Settings",
         action = TopBarAction.OpenSettings,
