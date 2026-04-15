@@ -1,4 +1,4 @@
-package com.example.infercore.ui.chat
+package com.example.infercore.ui.chat.input
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import com.example.infercore.domain.inference.InferenceState
+import com.example.infercore.ui.chat.ChatScreenTokens
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable

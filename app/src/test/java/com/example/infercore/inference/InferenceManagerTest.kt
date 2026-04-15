@@ -40,7 +40,7 @@ class InferenceManagerTest {
 
         assertTrue(event is GenerationEvent.Failed)
         val error = (event as GenerationEvent.Failed).error
-        assertTrue(error is InferenceError.NotInitialized)
+        assertEquals(NativeStatus.ERROR_NOT_INITIALIZED.code, error.code)
     }
 
     @Test

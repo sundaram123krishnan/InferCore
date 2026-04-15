@@ -6,6 +6,7 @@ import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.GenerationEvent
 import com.example.infercore.domain.inference.InferenceGateway
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.DataResult
@@ -68,7 +69,7 @@ class ModelViewModelTest {
 
         override suspend fun load(config: BackendConfig): InferenceResult<Unit> {
             _state.value = InferenceState.Loading
-            _state.value = InferenceState.Ready(config.backendType)
+            _state.value = InferenceState.Ready(config.backendType, config.inferenceMode)
             return InferenceResult.Success(Unit)
         }
 
@@ -85,6 +86,8 @@ class ModelViewModelTest {
         override suspend fun unload(): InferenceResult<Unit> = InferenceResult.Success(Unit)
 
         override fun activeBackend(): BackendType? = BackendType.LLAMA
+
+        override fun activeInferenceMode(): InferenceMode? = InferenceMode.CHAT
     }
 
     private class FakeLogger : Logger {

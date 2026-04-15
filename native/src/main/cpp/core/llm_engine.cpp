@@ -171,16 +171,20 @@ BackendStatus LlmEngine::InitializeModelAndContextLocked(const LlmModelConfig& m
     const int configured_batch_size = llm_engine_internal::ResolveBatchSize(cc.batch_size);
     const int configured_ubatch_size = llm_engine_internal::ResolveUBatchSize(configured_batch_size, cc.ubatch_size);
 
+    constexpr int kMaxCtx = 4096;
+    const int effective_n_ctx =
+        (cc.n_ctx > 0) ? cc.n_ctx : std::min(std::max(llama_model_n_ctx_train(model_), 1), kMaxCtx);
+
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = cc.n_ctx;
+    cparams.n_ctx = effective_n_ctx;
     cparams.n_batch = configured_batch_size;
     cparams.n_ubatch = configured_ubatch_size;
     cparams.n_threads = generation_thread_count_;
     cparams.n_threads_batch = generation_thread_count_;
     cparams.flash_attn_type = cc.flash_type;
-    cparams.no_perf = true;    // no perf metrics
-    cparams.op_offload = true; // move the computations to accelerated hardware
-    cparams.offload_kqv = true;
+    cparams.no_perf = true;     // no perf metrics
+    cparams.op_offload = false; // move the computations to accelerated hardware
+    cparams.offload_kqv = false;
 
     ctx_ = llama_init_from_model(model_, cparams);
     if (!ctx_) {
@@ -242,6 +246,7 @@ BackendStatus LlmEngine::InitializePromptsAndTemplatesLocked(const LlmCtxConfig&
     }
 
     system_prompt_ = inference_mode_ == InferenceMode::TOOL_CALLING ? tool_system_prompt_ : chat_system_prompt_;
+    system_session_cache_path_ = cc.system_session_cache_path;
 
     std::string chat_template_override;
     if (const char* model_template = prompt_templates::ModelSpecificChatTemplate(model_, inference_mode_)) {
@@ -631,6 +636,23 @@ bool LlmEngine::PrefillSystemPromptLocked() {
     if (system_prefilled_) {
         return true;
     }
+
+    if (!system_session_cache_path_.empty() && std::filesystem::exists(system_session_cache_path_)) {
+        const int n_ctx = static_cast<int>(llama_n_ctx(ctx_));
+        const size_t capacity = static_cast<size_t>(n_ctx) + 1;
+        std::vector<llama_token> tmp(capacity);
+        size_t n_token_count = 0;
+        const bool ok =
+            llama_state_load_file(ctx_, system_session_cache_path_.c_str(), tmp.data(), capacity, &n_token_count);
+        if (ok && n_token_count >= 1) {
+            n_past_ = static_cast<int>(tmp[0]);
+            system_prompt_tokens_ = n_past_;
+            system_prefilled_ = true;
+            chat_msgs_.push_back({GetSystemRole(), system_prompt_});
+            return true;
+        }
+    }
+
     if (system_prompt_.empty()) {
         system_prefilled_ = true;
         system_prompt_tokens_ = n_past_;
@@ -665,9 +687,15 @@ bool LlmEngine::PrefillSystemPromptLocked() {
     }
 
     chat_msgs_.push_back({GetSystemRole(), system_prompt_});
-
     system_prompt_tokens_ = n_past_;
     system_prefilled_ = true;
+
+    if (!system_session_cache_path_.empty()) {
+        std::vector<llama_token> save_list;
+        save_list.push_back(static_cast<llama_token>(n_past_));
+        llama_state_save_file(ctx_, system_session_cache_path_.c_str(), save_list.data(), save_list.size());
+    }
+
     return true;
 }
 
@@ -794,7 +822,9 @@ bool LlmEngine::DecodeTokensInBatches(const std::vector<llama_token>& tokens, co
         }
     }
 
-    prompt_tokens_.insert(prompt_tokens_.end(), tokens.begin(), tokens.end());
+    if (inference_mode_ == InferenceMode::CHAT) {
+        prompt_tokens_.insert(prompt_tokens_.end(), tokens.begin(), tokens.end());
+    }
     n_past_ = start_pos + static_cast<int>(tokens.size());
     return true;
 }
@@ -1148,7 +1178,9 @@ BackendStatus LlmEngine::Chat(const std::string& user_input, std::function<void(
         return BackendStatus::ERROR_CONTEXT_OVERFLOW;
     }
     response_text.reserve(static_cast<size_t>(std::max(128, generation_budget * 8)));
-    prompt_tokens_.reserve(prompt_tokens_.size() + static_cast<size_t>(generation_budget));
+    if (inference_mode_ == InferenceMode::CHAT) {
+        prompt_tokens_.reserve(prompt_tokens_.size() + static_cast<size_t>(generation_budget));
+    }
 
     for (int i = 0; i < generation_budget; i++) {
         if (cancel_requested_.load()) {
@@ -1171,7 +1203,9 @@ BackendStatus LlmEngine::Chat(const std::string& user_input, std::function<void(
             return BackendStatus::ERROR_GENERATION_FAILED;
         }
 
-        prompt_tokens_.push_back(token);
+        if (inference_mode_ == InferenceMode::CHAT) {
+            prompt_tokens_.push_back(token);
+        }
         n_past_++;
         generated_tokens++;
 
@@ -1210,4 +1244,37 @@ EngineState LlmEngine::GetState() const {
 
 void LlmEngine::RequestCancel() {
     cancel_requested_.store(true);
+}
+
+BackendStatus LlmEngine::SaveSession(const std::string& path) {
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+    if (!ctx_) {
+        return BackendStatus::ERROR_NOT_INITIALIZED;
+    }
+    std::vector<llama_token> save_list;
+    save_list.reserve(1 + prompt_tokens_.size());
+    save_list.push_back(static_cast<llama_token>(n_past_));
+    save_list.insert(save_list.end(), prompt_tokens_.begin(), prompt_tokens_.end());
+    const bool ok = llama_state_save_file(ctx_, path.c_str(), save_list.data(), save_list.size());
+    return ok ? BackendStatus::OK : BackendStatus::ERROR_SAVE_SESSION_FAILED;
+}
+
+BackendStatus LlmEngine::LoadSession(const std::string& path) {
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+    if (!ctx_) {
+        return BackendStatus::ERROR_NOT_INITIALIZED;
+    }
+    const int n_ctx = static_cast<int>(llama_n_ctx(ctx_));
+    const size_t capacity = static_cast<size_t>(n_ctx) + 1;
+    prompt_tokens_.resize(capacity);
+    size_t n_token_count = 0;
+    const bool ok = llama_state_load_file(ctx_, path.c_str(), prompt_tokens_.data(), capacity, &n_token_count);
+    if (!ok || n_token_count < 1) {
+        prompt_tokens_.clear();
+        return BackendStatus::ERROR_LOAD_SESSION_FAILED;
+    }
+    n_past_ = static_cast<int>(prompt_tokens_[0]);
+    prompt_tokens_.erase(prompt_tokens_.begin());
+    prompt_tokens_.resize(n_token_count - 1);
+    return BackendStatus::OK;
 }

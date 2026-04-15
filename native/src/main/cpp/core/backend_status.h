@@ -21,6 +21,9 @@ enum class BackendStatus {
     ERROR_CANCELLED = 12,
     ERROR_BUSY = 13,
     ERROR_INVALID_MODEL_FORMAT = 14,
+    ERROR_SAVE_SESSION_FAILED = 15,
+    ERROR_LOAD_SESSION_FAILED = 16,
+    ERROR_JNI_EXCEPTION [[maybe_unused]] = 17,
     ERROR_UNKNOWN [[maybe_unused]] = 99
 };
 

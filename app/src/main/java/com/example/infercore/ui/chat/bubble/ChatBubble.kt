@@ -1,4 +1,4 @@
-package com.example.infercore.ui.chat
+package com.example.infercore.ui.chat.bubble
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -12,9 +12,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import com.example.infercore.ui.chat.ChatMessage
+import com.example.infercore.ui.chat.ChatRole
+import com.example.infercore.ui.chat.ChatScreenTokens
+import com.example.infercore.ui.chat.MessageContent
+import com.example.infercore.ui.chat.MessageState
 import com.example.infercore.ui.theme.InferCoreTheme
-import com.example.infercore.ui.util.splitPerf
 
 @Composable
 fun ChatBubble(
@@ -46,6 +49,7 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
     val colors = InferCoreTheme.colors
     val shapes = InferCoreTheme.shapes
     val dimens = InferCoreTheme.dimens
+    val text = (message.content as MessageContent.Text).body
 
     Surface(
         color = colors.userBubble,
@@ -54,7 +58,7 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
         modifier = Modifier.widthIn(max = tokens.bubbleMaxWidth),
     ) {
         Text(
-            text = message.content,
+            text = text,
             modifier = Modifier.padding(tokens.bubblePadding),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
@@ -65,33 +69,21 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
 @Composable
 private fun AssistantBubble(message: ChatMessage, messageState: MessageState) {
     val dimens = InferCoreTheme.dimens
-    val (bodyText, perfText) = splitPerf(message.content)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = dimens.spaceXxs),
     ) {
-        when (messageState) {
-            MessageState.Thinking -> ThinkingShimmer()
-            MessageState.ExecutingTool -> ThinkingShimmer() // TODO: Tool calling has a separate state
-            MessageState.Generating, MessageState.Idle -> {
-                Text(
-                    text = bodyText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-        if (perfText != null) {
-            Text(
-                text = perfText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = dimens.spaceXs),
-                textAlign = TextAlign.End,
+        when (val content = message.content) {
+            is MessageContent.Text -> TextMessageBody(
+                content = content,
+                messageState = messageState
+            )
+
+            is MessageContent.ToolInvocation -> ToolCallCard(
+                toolInvocation = content,
+                messageState = messageState,
             )
         }
     }

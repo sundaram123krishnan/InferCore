@@ -4,6 +4,7 @@ import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.DataResult
@@ -28,6 +29,7 @@ data class ModelSessionState(
     val modelPath: String = "",
     val backendType: BackendType = BackendType.LLAMA,
     val inferenceState: InferenceState = InferenceState.Idle,
+    val inferenceMode: InferenceMode = InferenceMode.CHAT,
     val modelError: ModelError? = null,
     val localModels: List<LocalModel> = emptyList(),
 )
@@ -92,7 +94,7 @@ class ModelSessionFeature(
 
     fun loadModel(scope: CoroutineScope) {
         val current = _state.value
-        if (current.inferenceState is InferenceState.Loading) {
+        if (current.inferenceState is InferenceState.Loading || current.inferenceState is InferenceState.Switching) {
             return
         }
         if (current.modelPath.isBlank()) {
@@ -105,6 +107,7 @@ class ModelSessionFeature(
             val selectedModelName = resolveModelName(current.localModels, current.modelPath)
             val inferenceMode = ModelClassifier.resolveInferenceMode(selectedModelName)
             val enableDraftPrefill = !ModelClassifier.shouldDisableDraftPrefill(selectedModelName)
+            _state.update { it.copy(inferenceMode = inferenceMode) }
             val result = loadModel(
                 BackendConfig(
                     modelPath = current.modelPath,
@@ -123,7 +126,14 @@ class ModelSessionFeature(
     private fun observeInferenceState(scope: CoroutineScope) {
         scope.launch {
             observeInferenceState().collectLatest { inferenceState ->
-                _state.update { it.copy(inferenceState = inferenceState) }
+                _state.update { current ->
+                    val updatedMode = when (inferenceState) {
+                        is InferenceState.Ready -> inferenceState.inferenceMode
+                        is InferenceState.Switching -> (inferenceState.phase as? InferenceState.Ready)?.inferenceMode ?: current.inferenceMode
+                        else -> current.inferenceMode
+                    }
+                    current.copy(inferenceState = inferenceState, inferenceMode = updatedMode)
+                }
             }
         }
     }

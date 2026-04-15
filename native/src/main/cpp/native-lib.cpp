@@ -96,7 +96,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
 
 JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(
     JNIEnv* env, jobject, jstring path, jint backendId, jboolean toolCallingMode, jboolean enableDraftPrefill,
-    jobject loadStateCallback) {
+    jstring systemSessionCachePath, jobject loadStateCallback) {
 
     if (!env || !path) {
         return static_cast<jint>(BackendStatus::ERROR_UNKNOWN);
@@ -163,6 +163,13 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
         LlmCtxConfig cc;
         cc.inference_mode = toolCallingMode ? InferenceMode::TOOL_CALLING : InferenceMode::CHAT;
         cc.enable_draft_prefill = enableDraftPrefill == JNI_TRUE;
+        if (systemSessionCachePath) {
+            const char* c_cache = env->GetStringUTFChars(systemSessionCachePath, nullptr);
+            if (c_cache) {
+                cc.system_session_cache_path = c_cache;
+                env->ReleaseStringUTFChars(systemSessionCachePath, c_cache);
+            }
+        }
 
         LlmEngine::StateListener listener;
         if (notifier) {
@@ -302,5 +309,51 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
         engine_to_unload->UnloadModel();
     }
     return static_cast<jint>(BackendStatus::OK);
+}
+
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_saveSessionNative(JNIEnv* env,
+                                                                                                    jobject,
+                                                                                                    jstring jPath) {
+    if (!env || !jPath) {
+        return static_cast<jint>(BackendStatus::ERROR_SAVE_SESSION_FAILED);
+    }
+    std::shared_ptr<LlmEngine> engine;
+    {
+        std::lock_guard<std::mutex> lock(g_engine_mutex);
+        engine = g_llm_engine;
+    }
+    if (!engine) {
+        return static_cast<jint>(BackendStatus::ERROR_NOT_INITIALIZED);
+    }
+    const char* path = env->GetStringUTFChars(jPath, nullptr);
+    if (!path) {
+        return static_cast<jint>(BackendStatus::ERROR_SAVE_SESSION_FAILED);
+    }
+    const BackendStatus status = engine->SaveSession(path);
+    env->ReleaseStringUTFChars(jPath, path);
+    return static_cast<jint>(status);
+}
+
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_loadSessionNative(JNIEnv* env,
+                                                                                                    jobject,
+                                                                                                    jstring jPath) {
+    if (!env || !jPath) {
+        return static_cast<jint>(BackendStatus::ERROR_LOAD_SESSION_FAILED);
+    }
+    std::shared_ptr<LlmEngine> engine;
+    {
+        std::lock_guard<std::mutex> lock(g_engine_mutex);
+        engine = g_llm_engine;
+    }
+    if (!engine) {
+        return static_cast<jint>(BackendStatus::ERROR_NOT_INITIALIZED);
+    }
+    const char* path = env->GetStringUTFChars(jPath, nullptr);
+    if (!path) {
+        return static_cast<jint>(BackendStatus::ERROR_LOAD_SESSION_FAILED);
+    }
+    const BackendStatus status = engine->LoadSession(path);
+    env->ReleaseStringUTFChars(jPath, path);
+    return static_cast<jint>(status);
 }
 }

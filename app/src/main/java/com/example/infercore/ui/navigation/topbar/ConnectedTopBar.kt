@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.ui.model.ModelViewModel
 import com.example.infercore.ui.navigation.NavRoute
 import com.example.infercore.ui.util.resolveModelName
@@ -21,29 +20,22 @@ fun ConnectedTopBar(
 ) {
     val scope = rememberCoroutineScope()
     val uiState by modelViewModel.uiState.collectAsState()
-
     InferCoreTopBar(
         state = TopBarUiState(
             modelName = uiState.modelPath.takeIf { it.isNotBlank() }
                 ?.let { resolveModelName(uiState.localModels, it) },
             inferenceState = uiState.inferenceState,
-            inferenceMode = InferenceMode.CHAT, // TODO: wire to ModelViewModel
+            inferenceMode = uiState.inferenceMode,
         ),
         onAction = { action ->
             when (action) {
-                TopBarAction.OpenMenu -> {
-                    scope.launch { drawerState.open() }
-                }
-
-                TopBarAction.OpenSettings -> {
-                    navController.navigate(NavRoute.Settings.route) { launchSingleTop = true }
-                }
-
-                TopBarAction.ToggleInferenceMode -> {
-                    // TODO: toggle inference mode
+                TopBarAction.OpenMenu -> scope.launch { drawerState.open() }
+                TopBarAction.OpenSettings -> navController.navigate(NavRoute.Settings.route) {
+                    launchSingleTop = true
                 }
             }
         },
         modifier = modifier,
     )
+
 }

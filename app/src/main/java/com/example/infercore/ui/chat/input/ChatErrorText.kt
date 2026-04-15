@@ -1,4 +1,4 @@
-package com.example.infercore.ui.chat
+package com.example.infercore.ui.chat.input
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -6,10 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 @Composable
-internal fun ChatErrorText(
-    message: String?,
-    modifier: Modifier = Modifier
-) {
+fun ChatErrorText(message: String?, modifier: Modifier = Modifier) {
     if (!message.isNullOrBlank()) {
         Text(
             text = message,

@@ -24,11 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.PopupProperties
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.model.LocalModel
 import com.example.infercore.ui.theme.InferCoreTheme
+import com.example.infercore.ui.util.ModelClassifier
 import com.example.infercore.ui.util.resolveModelLabel
 
 @Composable
@@ -40,12 +40,16 @@ fun LocalModelPicker(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
+    val chatModels = localModels.filter {
+        ModelClassifier.resolveInferenceMode(it.name) != InferenceMode.TOOL_CALLING
+    }
+
     val shapes = InferCoreTheme.shapes
     val dimens = InferCoreTheme.dimens
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
 
     val label = resolveModelLabel(
-        localModels = localModels,
+        localModels = chatModels,
         selectedModelPath = selectedModelPath,
     )
     val indicatorColor = MaterialTheme.colorScheme.primary
@@ -65,7 +69,7 @@ fun LocalModelPicker(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = localModels.isNotEmpty()) { expanded = true }
+                    .clickable(enabled = chatModels.isNotEmpty()) { expanded = true }
                     .padding(horizontal = dimens.spaceMd, vertical = dimens.spaceSm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -94,7 +98,7 @@ fun LocalModelPicker(
             onDismissRequest = { expanded = false },
             properties = PopupProperties(usePlatformDefaultWidth = true),
         ) {
-            localModels.forEach { model ->
+            chatModels.forEach { model ->
                 DropdownMenuItem(
                     text = { Text(model.name) },
                     onClick = {

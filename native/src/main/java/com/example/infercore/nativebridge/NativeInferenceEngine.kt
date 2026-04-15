@@ -14,6 +14,7 @@ interface NativeInferenceEngine {
         backendType: BackendType,
         inferenceMode: InferenceMode,
         enableDraftPrefill: Boolean = true,
+        systemSessionCachePath: String? = null,
         callback: LoadStateCallback? = null
     ): NativeStatus
 
@@ -22,4 +23,6 @@ interface NativeInferenceEngine {
     fun generate(prompt: String, callback: (String) -> Unit): NativeStatus
     fun cancel(): NativeStatus
     fun unload(): NativeStatus
+    fun saveSession(path: String): NativeStatus
+    fun loadSession(path: String): NativeStatus
 }

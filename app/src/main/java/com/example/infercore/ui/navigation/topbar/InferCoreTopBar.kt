@@ -17,15 +17,17 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.example.infercore.ui.navigation.topbar.components.InferenceModeChip
+import com.example.infercore.ui.navigation.topbar.components.InferenceModeIndicator
 import com.example.infercore.ui.navigation.topbar.components.StatusIcon
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InferCoreTopBar(
-    state: TopBarUiState, onAction: (TopBarAction) -> Unit,
+    state: TopBarUiState,
+    onAction: (TopBarAction) -> Unit,
     modifier: Modifier = Modifier,
+    items: List<TopBarItem> = topBarItems,
 ) {
     val dimens = InferCoreTheme.dimens
 
@@ -66,20 +68,21 @@ fun InferCoreTopBar(
             }
         },
         actions = {
-            topBarActionItems.forEach { item ->
+            items.forEach { item ->
                 when (item.component) {
-                    TopBarComponent.InferenceModeChip -> InferenceModeChip(
-                        inferenceMode = state.inferenceMode,
-                        onClick = { onAction(item.action) },
-                    )
-
-                    TopBarComponent.IconButton -> IconButton(onClick = { onAction(item.action) }) {
-                        item.icon?.let {
-                            Icon(
-                                imageVector = it,
-                                contentDescription = item.contentDescription,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    TopBarComponent.ModeIndicator -> {
+                        InferenceModeIndicator(inferenceMode = state.inferenceMode)
+                        Spacer(Modifier.width(dimens.spaceSm))
+                    }
+                    TopBarComponent.ActionButton -> {
+                        IconButton(onClick = { item.action?.let(onAction) }) {
+                            item.icon?.let {
+                                Icon(
+                                    imageVector = it,
+                                    contentDescription = item.contentDescription,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

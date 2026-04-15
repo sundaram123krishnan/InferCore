@@ -1,4 +1,4 @@
-package com.example.infercore.ui.chat
+package com.example.infercore.ui.chat.list
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,9 +7,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.example.infercore.ui.chat.ChatMessage
+import com.example.infercore.ui.chat.ChatScreenTokens
+import com.example.infercore.ui.chat.bubble.ChatBubble
 
 @Composable
-internal fun ChatMessagesList(
+fun ChatMessagesList(
     messages: List<ChatMessage>,
     listState: LazyListState,
     tokens: ChatScreenTokens,

@@ -7,8 +7,11 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.infercore.domain.inference.InferenceMode
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -22,6 +25,8 @@ import com.example.infercore.ui.theme.InferCoreSurface
 @Composable
 fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState) {
     val modelViewModel: ModelViewModel = hiltViewModel()
+    val modelUiState by modelViewModel.uiState.collectAsState()
+    val isToolMode = modelUiState.inferenceMode == InferenceMode.TOOL_CALLING
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -33,7 +38,7 @@ fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState
             )
         },
     ) {
-        InferCoreSurface {
+        InferCoreSurface(isToolMode = isToolMode) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,

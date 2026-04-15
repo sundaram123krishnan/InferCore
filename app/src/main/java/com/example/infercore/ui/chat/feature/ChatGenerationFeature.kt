@@ -1,65 +1,59 @@
 package com.example.infercore.ui.chat.feature
 
 import com.example.infercore.core.DispatcherProvider
-import com.example.infercore.core.logging.Logger
-import com.example.infercore.domain.inference.GenerationEvent
+import com.example.infercore.domain.inference.InferenceGateway
+import com.example.infercore.domain.inference.InferenceMode
+import com.example.infercore.domain.model.DataResult
 import com.example.infercore.domain.usecase.chat.GenerateChatResponseUseCase
-import com.example.infercore.ui.chat.MessageState
-import kotlinx.coroutines.CoroutineScope
+import com.example.infercore.domain.usecase.model.GetLocalModelsUseCase
+import com.example.infercore.ui.util.ModelClassifier
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class GenerationUpdate(
-    val newState: MessageState? = null,
-    val text: String? = null,
-    val error: String? = null,
-)
-
 class ChatGenerationFeature(
+    private val inferenceGateway: InferenceGateway,
     private val generateChatResponse: GenerateChatResponseUseCase,
+    private val getLocalModels: GetLocalModelsUseCase,
     private val dispatchers: DispatcherProvider,
-    private val logger: Logger,
+    private val modelSwitcher: ChatModelSwitcher,
 ) {
-    fun generate(
-        scope: CoroutineScope,
-        prompt: String,
+    suspend fun generate(
+        prompt: String, requiredMode: InferenceMode,
         onUpdate: (GenerationUpdate) -> Unit,
     ) {
-        scope.launch(dispatchers.io) {
-            val buffer = StringBuilder()
-            var currentState: MessageState = MessageState.Thinking
+        val loadedMode = inferenceGateway.activeInferenceMode() ?: InferenceMode.CHAT
 
+        if (requiredMode == InferenceMode.TOOL_CALLING && loadedMode == InferenceMode.CHAT) {
+            val localModels = getLocalModels().let {
+                if (it is DataResult.Success) it.value else emptyList()
+            }
+            val toolModel = localModels.firstOrNull {
+                ModelClassifier.resolveInferenceMode(it.name) == InferenceMode.TOOL_CALLING
+            }
+
+            if (toolModel == null) {
+                // TODO: map error to backend status and show in UI, do not run the chat model without letting the user know
+                runGeneration(prompt, InferenceMode.CHAT, onUpdate)
+                return
+            }
+
+            val snapshot = modelSwitcher.snapshotAndSwitch(toolModel)
+            runGeneration(prompt, InferenceMode.TOOL_CALLING, onUpdate)
+            snapshot?.let { modelSwitcher.restoreSnapshot(it) }
+        } else {
+            runGeneration(prompt, loadedMode, onUpdate)
+        }
+    }
+
+    private suspend fun runGeneration(
+        prompt: String, mode: InferenceMode,
+        onUpdate: (GenerationUpdate) -> Unit,
+    ) {
+        withContext(dispatchers.io) {
+            val mapper = GenerationEventMapper(mode)
             generateChatResponse(prompt).collectLatest { event ->
-                when (event) {
-                    is GenerationEvent.TokenBatch -> {
-                        buffer.append(event.text)
-                        val stateTransition = if (currentState != MessageState.Generating) {
-                            currentState = MessageState.Generating
-                            MessageState.Generating
-                        } else {
-                            null
-                        }
-                        withContext(dispatchers.main) {
-                            onUpdate(GenerationUpdate(newState = stateTransition, text = buffer.toString()))
-                        }
-                    }
-
-                    is GenerationEvent.Completed -> {
-                        currentState = MessageState.Idle
-                        withContext(dispatchers.main) {
-                            onUpdate(GenerationUpdate(newState = MessageState.Idle, text = buffer.toString()))
-                        }
-                    }
-
-                    is GenerationEvent.Failed -> {
-                        currentState = MessageState.Idle
-                        logger.e("Generation failed: ${event.error.message}")
-                        withContext(dispatchers.main) {
-                            onUpdate(GenerationUpdate(newState = MessageState.Idle, error = event.error.message))
-                        }
-                    }
-                }
+                val update = mapper.map(event) ?: return@collectLatest
+                withContext(dispatchers.main) { onUpdate(update) }
             }
         }
     }
