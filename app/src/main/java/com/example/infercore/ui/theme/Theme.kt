@@ -290,15 +290,29 @@ object InferCoreTheme {
         get() = LocalInferCoreShapes.current
 }
 
-/**
- * App-level surface with a subtle gradient overlay for depth.
- */
+
 @Composable
-fun InferCoreSurface(content: @Composable () -> Unit) {
+fun InferCoreSurface(
+    isToolMode: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val base = MaterialTheme.colorScheme.background
+    val colors = InferCoreTheme.colors
+    val overlayColor = if (isToolMode) colors.toolCallAccent else MaterialTheme.colorScheme.primary
+    val overlayAlpha = if (isToolMode) 0.15f else 0.06f
+    val animatedOverlay = androidx.compose.animation.animateColorAsState(
+        targetValue = overlayColor,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 400),
+        label = "surface_overlay",
+    )
+    val animatedAlpha = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = overlayAlpha,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 400),
+        label = "surface_overlay_alpha",
+    )
     val overlay = Brush.linearGradient(
         listOf(
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+            animatedOverlay.value.copy(alpha = animatedAlpha.value),
             MaterialTheme.colorScheme.background.copy(alpha = 0.0f),
         )
     )
