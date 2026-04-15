@@ -6,6 +6,7 @@ import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.InferenceGateway
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.LocalModel
 import com.example.infercore.domain.model.ModelDownloadRequest
@@ -60,6 +61,7 @@ class ModelViewModel @Inject constructor(
             modelPath = session.modelPath,
             backendType = session.backendType,
             inferenceState = session.inferenceState,
+            inferenceMode = session.inferenceMode,
             modelError = session.modelError,
             localModels = session.localModels,
             availableModels = search.availableModels,
@@ -73,6 +75,7 @@ class ModelViewModel @Inject constructor(
             modelPath = "",
             backendType = BackendType.LLAMA,
             inferenceState = InferenceState.Idle,
+            inferenceMode = InferenceMode.CHAT,
             modelError = null,
             localModels = emptyList(),
             availableModels = emptyList(),

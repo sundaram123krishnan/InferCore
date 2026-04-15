@@ -1,6 +1,7 @@
 package com.example.infercore.ui.model
 
 import com.example.infercore.domain.inference.BackendType
+import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.LocalModel
 import com.example.infercore.domain.model.ModelInfo
@@ -9,6 +10,7 @@ data class ModelUiState(
     val modelPath: String,
     val backendType: BackendType,
     val inferenceState: InferenceState,
+    val inferenceMode: InferenceMode,
     val modelError: ModelError?,
     val localModels: List<LocalModel>,
     val availableModels: List<ModelInfo>,
