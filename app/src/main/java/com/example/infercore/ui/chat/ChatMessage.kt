@@ -7,9 +7,24 @@ enum class ChatRole {
 
 sealed interface MessageState {
     data object Idle : MessageState
-    data object Thinking : MessageState
-    data object Generating : MessageState
-    data object ExecutingTool : MessageState
+
+    sealed interface Chat : MessageState {
+        data object Thinking : Chat
+        data object Generating : Chat
+    }
+
+    sealed interface Tool : MessageState {
+        data object Executing : Tool
+    }
+}
+
+sealed interface MessageContent {
+    data class Text(val body: String) : MessageContent
+    data class ToolInvocation(
+        val toolName: String,
+        val parameters: Map<String, String> = emptyMap(),
+        val result: String? = null,
+    ) : MessageContent
 }
 
 private var nextMessageId: Long = 0L
@@ -18,6 +33,6 @@ private var nextMessageId: Long = 0L
 data class ChatMessage(
     val id: Long = nextMessageId,
     val role: ChatRole,
-    val content: String,
+    val content: MessageContent,
     val messageState: MessageState = MessageState.Idle,
 )
