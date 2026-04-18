@@ -4,6 +4,7 @@
 #include "backend_status.h"
 #include "chat.h"
 #include "llama.h"
+#include "llama_raii.h"
 #include "sampling.h"
 #include <atomic>
 #include <condition_variable>
@@ -18,158 +19,101 @@
 #include <unordered_set>
 #include <vector>
 
-enum class InferenceMode { CHAT = 0, TOOL_CALLING = 1 };
+/*
+ * The conventions for this codebase is following nlohmann/json
+ * A good rule of thumb: everything is snake_case, except template parameters.
+ */
+enum class inference_mode {
+    CHAT,
+    TOOL_CALLING
+};
 
-enum class EngineState { UNINITIALIZED = 0, LOADING = 1, PREFILLING = 2, READY = 3, ERROR = 4 };
 
-struct LlmModelConfig {
+enum class engine_state {
+    UNINITIALIZED = 0,
+    LOADING = 1,
+    PREFILLING = 2,
+    READY = 3,
+    GENERATING = 4,
+    CANCELLED = 5,
+    ERROR = 6,
+};
+
+struct llm_model_config {
     std::string model_path;
-    bool use_gpu = false; // TODO: populate in the settings to toggle + vulkan support
-    bool use_mmap = true;
-    bool use_mlock = false;
-    bool check_tensors = false;
+    bool use_mmap;
+    bool use_mlock;
+    bool check_tensors;
 };
 
-struct LlmCtxConfig {
-    int n_ctx = 0;
-    int n_threads = 2;
-    int batch_size = 32;
-    int ubatch_size = 16;
-    enum llama_flash_attn_type flash_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
-    int max_gen_tokens = 512;
-    float temperature = 1.0f;
-    int32_t top_k = 64;
-    float top_p = 0.95f;
-    float min_p = 0.05f;
-    uint32_t seed = LLAMA_DEFAULT_SEED;
-    InferenceMode inference_mode = InferenceMode::CHAT;
+struct llm_ctx_config {
+    int n_ctx;
+    int batch_size;
+    int ubatch_size;
+    int n_threads;
+    int seed;
+    float temperature;
+    int top_k;
+    float top_p;
+    float min_p;
+    int max_gen_tokens;
+    llama_flash_attn_type flash_type;
     std::string system_prompt;
-    bool enable_draft_prefill = true;
-    std::string system_session_cache_path; // if non-empty, cache/restore system prompt KV
+    std::string system_session_cache_path;
+    bool enable_draft_prefill;
 };
 
-class LlmEngine {
-  public:
-    using StateListener = std::function<void(EngineState, BackendStatus)>;
+struct chat_stats {
+    int tokens_generated;
+    double tokens_per_second;
+    int64_t wall_time_us;
+    int64_t time_to_first_token_us;
+};
 
-    LlmEngine();
+struct chat_result {
+    backend_status status;
+    chat_stats stats;
+};
 
-    ~LlmEngine();
+struct engine_config {
+    inference_mode mode;
+    llm_model_config model_config;
+    llm_ctx_config ctx_config;
+};
 
-    BackendStatus LoadModel(const LlmModelConfig& mc, const LlmCtxConfig& cc);
 
-    BackendStatus PrefillSystemPrompt();
+class llm_engine {
+public:
+    llm_engine(engine_config& cfg);
 
-    BackendStatus LoadModelAsync(const LlmModelConfig& mc, const LlmCtxConfig& cc, StateListener listener = nullptr);
+    ~llm_engine();
 
-    void UnloadModel();
+    backend_status load_model();
 
-    [[nodiscard]] bool IsLoaded() const;
+    chat_result chat(const std::string &input, std::function<void(const std::string &)> callback);
 
-    [[nodiscard]] bool IsReady() const;
+    backend_status prefill_draft(const std::string &input);
 
-    [[nodiscard]] EngineState GetState() const;
+    void request_cancel() noexcept;
 
-    BackendStatus Chat(const std::string& user_input, std::function<void(const std::string&)> callback);
+    backend_status reset_chat();
 
-    BackendStatus PrefillDraft(const std::string& draft_input);
+    backend_status save_snapshot(const std::string &path);
 
-    void ResetChat();
+    backend_status load_snapshot(const std::string &path);
 
-    void RequestCancel();
+    inference_mode mode() const noexcept { return cfg_.mode; }
 
-    BackendStatus SaveSession(const std::string& path);
+    engine_state state() const noexcept { return state_.load(std::memory_order_relaxed); }
 
-    BackendStatus LoadSession(const std::string& path);
-
-  private:
-    llama_model* model_ = nullptr;
-    llama_context* ctx_ = nullptr;
-    common_sampler_ptr sampler_;
-    common_chat_templates_ptr chat_templates_;
-    llama_batch batch_ = {0};
-    std::vector<common_chat_msg> chat_msgs_;
-    std::vector<llama_token> prompt_tokens_;
-    std::unordered_set<llama_token> custom_stop_ids_;
-    std::vector<int> generation_core_ids_;
-    std::vector<int> prefill_core_ids_;
-    std::string system_prompt_;
-    std::string chat_system_prompt_;
-    std::string tool_system_prompt_;
-    std::string system_session_cache_path_;
-    std::string utf8_cache_;
-    InferenceMode inference_mode_ = InferenceMode::CHAT;
-
-    bool system_prefilled_ = false;
-    std::atomic<bool> cancel_requested_{false};
-    ggml_threadpool_t threadpool_generation_ = nullptr;
-    ggml_threadpool_t threadpool_prefill_ = nullptr;
-    int n_past_ = 0;
-    int batch_capacity_ = 0;
-    int system_prompt_tokens_ = 0;
-    int max_gen_tokens_ = 0;
-    int utf8_expected_continuations_ = 0;
-    int generation_thread_count_ = 4;
-    int prefill_thread_count_ = 2;
-
+private:
+    engine_config cfg_;
     mutable std::mutex engine_mutex_;
-    mutable std::mutex state_mutex_;
-    std::condition_variable state_cv_;
-    std::unique_ptr<std::thread> load_thread_;
-    StateListener state_listener_;
-    EngineState state_ = EngineState::UNINITIALIZED;
-    BackendStatus last_status_ = BackendStatus::ERROR_NOT_INITIALIZED;
-    std::string pending_user_input_;
-    std::atomic<bool> is_ready_{false};
-    std::atomic<bool> abort_work_{false};
-    bool is_background_prefill_ = false;
-    bool draft_prefill_enabled_ = true;
-    bool draft_active_ = false;
-    int draft_start_n_past_ = 0;
-    std::string draft_input_;
-    std::string pending_draft_input_;
-    std::vector<llama_token> draft_tokens_;
-    int64_t next_draft_prefill_us_ = 0;
+    std::atomic<engine_state> state_{engine_state::UNINITIALIZED};
 
-    void SetState(EngineState state, BackendStatus status);
-    void AbortAndJoinLoadThread();
-    void ReleaseResourcesLocked();
-    void ResetChatLocked();
-    BackendStatus InitializeModelAndContextLocked(const LlmModelConfig& mc, const LlmCtxConfig& cc);
-    BackendStatus InitializeBatchLocked(const LlmCtxConfig& cc);
-    BackendStatus InitializeCpuThreadpoolsLocked();
-    BackendStatus InitializePromptsAndTemplatesLocked(const LlmCtxConfig& cc);
-    BackendStatus InitializeSamplerLocked(const LlmCtxConfig& cc);
-    void ApplyGenerationThreadingLocked();
-    void ApplyPrefillThreadingLocked();
-    BackendStatus PrefillDraftLocked(const std::string& draft_input, bool allow_debounce);
-    BackendStatus WaitUntilReadyForChat(const std::string& user_input, std::string& effective_input);
-    bool PrefillSystemPromptLocked();
-    void ClearDraftLocked();
-    bool RollbackDraftToPositionLocked(int target_n_past);
-    bool BuildDraftTokensLocked(const std::string& draft_input, std::vector<llama_token>& tokens_out);
-
-    bool EnsureContextCapacity(int incoming_tokens);
-
-    bool DecodeTokensInBatches(const std::vector<llama_token>& tokens, llama_pos start_pos, bool compute_last_logit);
-
-    [[nodiscard]] std::vector<llama_token> Tokenize(std::string_view text, bool add_special, bool parse_special) const;
-
-    [[nodiscard]] std::string FormatMessageChunk(std::string_view role, std::string_view content,
-                                                 bool add_assistant) const;
-
-    [[nodiscard]] const char* GetSystemRole() const;
-
-    void RewindToSystemPrompt();
-    void RefreshCustomStopIds();
-    [[nodiscard]] bool IsCustomStopToken(llama_token token) const;
-    [[nodiscard]] bool IsStopToken(const struct llama_vocab* vocab, llama_token token) const;
-
-    void ResetUtf8Accumulator();
-    bool ConsumeUtf8Bytes(const char* bytes, size_t len);
-    void AppendPieceAndEmitIfValid(std::string_view piece, std::string& response_text,
-                                   const std::function<void(const std::string&)>& callback);
-    void FlushUtf8Accumulator(std::string& response_text, const std::function<void(const std::string&)>& callback);
+    llama_model_ptr model_;
+    llama_context_ptr ctx_;
+    common_sampler_ptr sampler_;
 };
 
 #endif
