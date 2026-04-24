@@ -14,6 +14,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,20 +64,32 @@ public:
     engine_state state() const noexcept { return state_.load(std::memory_order_relaxed); }
 
 private:
-    mutable std::mutex        engine_mutex_;
+    mutable std::mutex engine_mutex_;
     std::atomic<engine_state> state_{engine_state::UNINITIALIZED};
 
     engine_config cfg_;
 
-    llama_model_ptr    model_;
-    llama_context_ptr  ctx_;
+    llama_model_ptr model_;
+    llama_context_ptr ctx_;
     common_sampler_ptr sampler_;
-    chat_templates     chat_templates_;
-    thread_pools_mgr   thread_pools_;
-    kv_cache           kv_;
+    chat_templates chat_templates_;
+    thread_pools_mgr thread_pools_;
+    kv_cache kv_;
+
+    /*
+     * Draft Prefilling is an optimization that i decided to implement in order to speed up the prompt processing time
+     * */
+    std::optional<kv_cache::transaction> draft_txn_;
+    std::string draft_input_;
+    std::vector<llama_token> draft_tokens_;
 
     std::vector<llama_token> tokenize(const std::string &text, bool add_special) const;
-    backend_status           prefill_system_prompt_locked();
+
+    backend_status prefill_system_prompt_locked();
+
+    backend_status prefill_draft_locked(const std::string &input);
+
+    void discard_draft_locked();
 };
 
 #endif // INFERCORE_LLM_ENGINE_H

@@ -1,7 +1,7 @@
 #include "chat_templates.h"
 
 bool chat_templates::init(llama_model *model) {
-    templates_ = common_chat_templates_init(model,"");
+    templates_ = common_chat_templates_init(model, "");
     return static_cast<bool>(templates_);
 }
 
@@ -11,13 +11,13 @@ std::string chat_templates::format(const chat_format_options &opts) const {
     }
 
     common_chat_templates_inputs inputs;
-    inputs.use_jinja             = opts.use_jinja;
+    inputs.use_jinja = opts.use_jinja;
     inputs.add_generation_prompt = opts.add_generation_prompt;
 
     inputs.messages.reserve(opts.messages.size());
-    for (const auto &m : opts.messages) {
+    for (const auto &m: opts.messages) {
         common_chat_msg cm;
-        cm.role    = m.role;
+        cm.role = m.role;
         cm.content = m.content;
         inputs.messages.push_back(std::move(cm));
     }
@@ -39,12 +39,21 @@ std::string chat_templates::format_system_prompt(const std::string &content,
     return format(opts);
 }
 
-std::string chat_templates::format_user_turn(const std::string &content) const {
-    if (content.empty()) {
+std::string chat_templates::format_user_turn(const std::string &system_content,
+                                                 const std::string &user_content,
+                                                 const std::string &system_role) const {
+    if (!templates_ || user_content.empty()) {
         return {};
     }
-    chat_format_options opts;
-    opts.add_generation_prompt = true; // append the assistant cue
-    opts.messages.push_back({"user", content});
-    return format(opts);
+    std::vector<common_chat_msg> past;
+    if (!system_content.empty()) {
+        common_chat_msg sys;
+        sys.role = system_role;
+        sys.content = system_content;
+        past.push_back(std::move(sys));
+    }
+    common_chat_msg user;
+    user.role = "user";
+    user.content = user_content;
+    return common_chat_format_single(templates_.get(), past, user, true, true);
 }

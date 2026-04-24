@@ -107,3 +107,15 @@ kv_cache::transaction::~transaction() noexcept {
 void kv_cache::transaction::commit() noexcept {
     committed_ = true;
 }
+
+kv_cache::transaction::transaction(transaction &&other) noexcept
+    : kv_(other.kv_), saved_pos_(other.saved_pos_), committed_(other.committed_) {
+    other.kv_ = nullptr;
+}
+
+backend_status kv_cache::transaction::truncate_after(const int offset) noexcept {
+    if (!kv_ || offset < 0) {
+        return backend_status::ERROR_NOT_INITIALIZED;
+    }
+    return kv_->truncate_to(saved_pos_ + offset);
+}

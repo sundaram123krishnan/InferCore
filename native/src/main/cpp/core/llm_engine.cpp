@@ -1,6 +1,8 @@
 #include "llm_engine.h"
 #include "utils/file_utils.h"
+#include "utils/token_utils.h"
 
+#include <android/log.h>
 #include <filesystem>
 #include <vector>
 
@@ -8,6 +10,90 @@
 llm_engine::llm_engine(engine_config &cfg) : cfg_(cfg) {}
 
 llm_engine::~llm_engine() = default;
+
+void llm_engine::discard_draft_locked() {
+    draft_txn_.reset();
+    draft_input_.clear();
+    draft_tokens_.clear();
+}
+
+backend_status llm_engine::prefill_draft_locked(const std::string &input) {
+    if (!input.empty() && input == draft_input_) {
+        return backend_status::OK;
+    }
+    if (input.empty()) {
+        return backend_status::OK;
+    }
+    const std::string sys_role = cfg_.mode == inference_mode::TOOL_CALLING ? "developer" : "system";
+    const std::string formatted = chat_templates_.format_user_turn(
+            cfg_.ctx_config.system_prompt, input, sys_role);
+    if (formatted.empty()) {
+        discard_draft_locked();
+        return backend_status::OK;
+    }
+    auto tokens = tokenize(formatted, true);
+    if (tokens.empty()) {
+        discard_draft_locked();
+        return backend_status::OK;
+    }
+    if (draft_txn_) {
+        const int lcp = utils::common_prefix_length(draft_tokens_, tokens);
+        int kept_len = lcp;
+        if (lcp == static_cast<int>(tokens.size()) && lcp > 0) {
+            kept_len = lcp - 1;
+        }
+
+        if (kept_len < static_cast<int>(draft_tokens_.size())) {
+            if (draft_txn_->truncate_after(kept_len) != backend_status::OK) {
+                discard_draft_locked();
+            }
+        }
+
+        if (draft_txn_) {
+            std::vector<llama_token> suffix(tokens.begin() + kept_len, tokens.end());
+            if (!kv_.can_fit(static_cast<int>(suffix.size()))) {
+                discard_draft_locked();
+                return backend_status::OK;
+            }
+            if (!suffix.empty()) {
+                if (auto s = kv_.append(suffix, true);
+                        s != backend_status::OK) {
+                    discard_draft_locked();
+                    return s;
+                }
+            }
+            draft_input_ = input;
+            draft_tokens_ = std::move(tokens);
+            return backend_status::OK;
+        }
+    }
+
+    if (!kv_.can_fit(static_cast<int>(tokens.size()))) {
+        return backend_status::OK;
+    }
+    draft_txn_.emplace(kv_.begin_transaction());
+    if (auto s = kv_.append(tokens, true); s != backend_status::OK) {
+        discard_draft_locked();
+        return s;
+    }
+    draft_input_ = input;
+    draft_tokens_ = std::move(tokens);
+    return backend_status::OK;
+}
+
+backend_status llm_engine::prefill_draft(const std::string &input) {
+    if (state_.load() != engine_state::READY) {
+        return backend_status::ERROR_NOT_INITIALIZED;
+    }
+    if (!cfg_.ctx_config.enable_draft_prefill) {
+        return backend_status::OK;
+    }
+    std::unique_lock<std::mutex> lock(engine_mutex_, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        return backend_status::ERROR_BUSY;
+    }
+    return prefill_draft_locked(input);
+}
 
 backend_status llm_engine::load_model() {
     std::lock_guard<std::mutex> lock(engine_mutex_);
@@ -120,31 +206,22 @@ chat_result llm_engine::chat(const std::string &input,
 
     state_.store(engine_state::GENERATING);
 
-    auto txn = kv_.begin_transaction();
+    thread_pools_.attach_generation(ctx_.get());
 
-    const std::string formatted = chat_templates_.format_user_turn(input);
-    if (formatted.empty()) {
+    if (auto s = prefill_draft_locked(input); s != backend_status::OK) {
         state_.store(engine_state::READY);
-        return {backend_status::ERROR_PREFILL_FAILED, stats};
+        return {s, stats};
     }
 
-    const auto user_tokens = tokenize(formatted, false);
-    if (user_tokens.empty()) {
-        state_.store(engine_state::READY);
-        return {backend_status::ERROR_PREFILL_FAILED, stats};
-    }
-
-    if (!kv_.can_fit(static_cast<int>(user_tokens.size()))) {
+    if (!draft_txn_) {
         state_.store(engine_state::READY);
         return {backend_status::ERROR_CONTEXT_OVERFLOW, stats};
     }
-    thread_pools_.attach_generation(ctx_.get());
 
-    const auto prefill_status = kv_.append(user_tokens, true);
-    if (prefill_status != backend_status::OK) {
-        state_.store(engine_state::READY);
-        return {prefill_status, stats};
-    }
+    std::optional<kv_cache::transaction> txn;
+    txn.emplace(std::move(*draft_txn_));
+    discard_draft_locked();
+
     const int64_t t_gen_start_us = ggml_time_us();
 
     const llama_vocab *vocab = llama_model_get_vocab(model_.get());
@@ -161,7 +238,7 @@ chat_result llm_engine::chat(const std::string &input,
         }
 
         const llama_token tok = common_sampler_sample(sampler_.get(), ctx_.get(), -1);
-        common_sampler_accept(sampler_.get(), tok, /*accept_grammar=*/true);
+        common_sampler_accept(sampler_.get(), tok, true);
 
         if (llama_vocab_is_eog(vocab, tok)) {
             break;
@@ -183,7 +260,7 @@ chat_result llm_engine::chat(const std::string &input,
         ++stats.tokens_generated;
     }
 
-    txn.commit();
+    txn->commit();
 
     const int64_t t_end_us = ggml_time_us();
 

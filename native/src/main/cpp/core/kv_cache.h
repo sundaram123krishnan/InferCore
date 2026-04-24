@@ -38,8 +38,12 @@ class kv_cache::transaction {
 public:
     ~transaction() noexcept;
     void commit() noexcept;
+
+    backend_status truncate_after(int offset) noexcept;
+
     transaction(const transaction &)            = delete;
     transaction &operator=(const transaction &) = delete;
+    transaction(transaction &&) noexcept;
     transaction &operator=(transaction &&)      = delete;
 
 private:

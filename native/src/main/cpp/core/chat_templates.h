@@ -30,7 +30,10 @@ public:
     std::string format_system_prompt(const std::string &content,
                                      const std::string &role = "system") const;
 
-    std::string format_user_turn(const std::string &content) const;
+    // This is essentially to stop tokenizing the system prompt again and again in each turn
+    std::string format_user_turn(const std::string &system_content,
+                                     const std::string &user_content,
+                                     const std::string &system_role = "system") const;
 
     bool ready() const noexcept { return templates_ != nullptr; }
 
