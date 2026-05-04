@@ -20,7 +20,7 @@
 
 /*
  * The conventions for this codebase follow nlohmann/json:
- * everything is snake_case except template parameters.
+ * everything is snake_case except for template parameters.
  */
 
 enum class engine_state {
@@ -28,7 +28,7 @@ enum class engine_state {
     LOADING       = 1,
     PREFILLING    = 2,
     READY         = 3,
-    GENERATING    = 4,
+    DECODING      = 4,
     CANCELLED     = 5,
     ERROR         = 6,
 };
