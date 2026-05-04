@@ -17,6 +17,20 @@ void llm_engine::discard_draft_locked() {
     draft_tokens_.clear();
 }
 
+void llm_engine::request_cancel() noexcept {
+    engine_state expected = state_.load(std::memory_order_relaxed);
+    switch (expected) {
+        case engine_state::PREFILLING:
+        case engine_state::DECODING:
+            state_.compare_exchange_strong(expected, engine_state::CANCELLED,
+                                           std::memory_order_relaxed,
+                                           std::memory_order_relaxed);
+            break;
+        default:
+            break;
+    }
+}
+
 backend_status llm_engine::prefill_draft_locked(const std::string &input) {
     if (!input.empty() && input == draft_input_) {
         return backend_status::OK;
@@ -131,7 +145,12 @@ backend_status llm_engine::load_model() {
         return s;
     }
 
-    const auto cparams = to_llama_context_params(cfg_.ctx_config);
+    auto cparams = to_llama_context_params(cfg_.ctx_config);
+    cparams.abort_callback = [](void *data) -> bool {
+        return static_cast<std::atomic<engine_state> *>(data)->load(
+                std::memory_order_relaxed) == engine_state::CANCELLED;
+    };
+    cparams.abort_callback_data = &state_;
     ctx_ = llama_context_ptr{llama_init_from_model(model_.get(), cparams)};
     if (!ctx_) {
         state_.store(engine_state::ERROR);
@@ -156,7 +175,6 @@ backend_status llm_engine::load_model() {
         return s;
     }
 
-    state_.store(engine_state::PREFILLING);
     if (auto s = prefill_system_prompt_locked(); s != backend_status::OK) {
         state_.store(engine_state::ERROR);
         return s;
@@ -204,13 +222,14 @@ chat_result llm_engine::chat(const std::string &input,
     chat_stats stats{};
     const int64_t t_start_us = ggml_time_us();
 
-    state_.store(engine_state::GENERATING);
+    state_.store(engine_state::PREFILLING);
 
     thread_pools_.attach_generation(ctx_.get());
 
     if (auto s = prefill_draft_locked(input); s != backend_status::OK) {
+        const bool cancelled = state_.load() == engine_state::CANCELLED;
         state_.store(engine_state::READY);
-        return {s, stats};
+        return {cancelled ? backend_status::ERROR_CANCELLED : s, stats};
     }
 
     if (!draft_txn_) {
@@ -221,6 +240,8 @@ chat_result llm_engine::chat(const std::string &input,
     std::optional<kv_cache::transaction> txn;
     txn.emplace(std::move(*draft_txn_));
     discard_draft_locked();
+
+    state_.store(engine_state::DECODING);
 
     const int64_t t_gen_start_us = ggml_time_us();
 
@@ -253,8 +274,9 @@ chat_result llm_engine::chat(const std::string &input,
         }
 
         if (auto s = kv_.append({tok}, true); s != backend_status::OK) {
+            const bool cancelled = state_.load() == engine_state::CANCELLED;
             state_.store(engine_state::READY);
-            return {s, stats};
+            return {cancelled ? backend_status::ERROR_CANCELLED : s, stats};
         }
 
         ++stats.tokens_generated;
