@@ -8,6 +8,7 @@
 #include "kv_cache.h"
 #include "llama.h"
 #include "llama_raii.h"
+#include "model_family.h"
 #include "sampling.h"
 #include "threadpools.h"
 
@@ -16,6 +17,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 /*
@@ -75,6 +77,9 @@ private:
     chat_templates chat_templates_;
     thread_pools_mgr thread_pools_;
     kv_cache kv_;
+
+    const model_family *family_ = nullptr;
+    std::unordered_set<llama_token> extra_stops_;
 
     /*
      * Draft Prefilling is an optimization that i decided to implement in order to speed up the prompt processing time
