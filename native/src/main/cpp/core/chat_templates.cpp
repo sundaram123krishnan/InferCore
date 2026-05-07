@@ -1,7 +1,7 @@
 #include "chat_templates.h"
 
-bool chat_templates::init(llama_model *model) {
-    templates_ = common_chat_templates_init(model, "");
+bool chat_templates::init(llama_model *model, std::string_view override_jinja) {
+    templates_ = common_chat_templates_init(model, std::string(override_jinja));
     return static_cast<bool>(templates_);
 }
 

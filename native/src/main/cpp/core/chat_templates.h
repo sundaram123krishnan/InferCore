@@ -5,6 +5,7 @@
 #include "llama.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct chat_message {
@@ -23,7 +24,8 @@ class chat_templates {
 public:
     chat_templates() = default;
 
-    bool init(llama_model *model);
+    // overriding jinja is needed for some models like qwen 3.5 and for functionGemma model
+    bool init(llama_model *model, std::string_view override_jinja = {});
 
     std::string format(const chat_format_options &opts) const;
 
