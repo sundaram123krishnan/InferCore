@@ -1,6 +1,7 @@
 #include "kv_cache.h"
 
 #include <algorithm>
+#include <android/log.h>
 #include "llama_raii.h"
 
 
@@ -8,9 +9,9 @@ constexpr int kContextHeadroom = 8;
 
 
 backend_status kv_cache::init(llama_context *ctx, const int batch_capacity) {
-    ctx_            = ctx;
+    ctx_ = ctx;
     batch_capacity_ = std::max(1, batch_capacity);
-    batch_          = llama_batch_owner{llama_batch_init(batch_capacity_, 0, 1)};
+    batch_ = llama_batch_owner{llama_batch_init(batch_capacity_, 0, 1)};
     if (!batch_.b.token) {
         return backend_status::ERROR_CONTEXT_CREATION_FAILED;
     }
@@ -29,17 +30,17 @@ backend_status kv_cache::append(const std::vector<llama_token> &tokens,
     const int n = static_cast<int>(tokens.size());
 
     for (int i = 0; i < n; i += batch_capacity_) {
-        const int n_eval         = std::min(batch_capacity_, n - i);
+        const int n_eval = std::min(batch_capacity_, n - i);
         const bool is_last_batch = (i + n_eval) == n;
 
         batch_.b.n_tokens = n_eval;
         for (int j = 0; j < n_eval; ++j) {
             const bool is_last_token = is_last_batch && (j == n_eval - 1);
-            batch_.b.token[j]     = tokens[i + j];
-            batch_.b.pos[j]       = current_pos_ + i + j;
-            batch_.b.n_seq_id[j]  = 1;
+            batch_.b.token[j] = tokens[i + j];
+            batch_.b.pos[j] = current_pos_ + i + j;
+            batch_.b.n_seq_id[j] = 1;
             batch_.b.seq_id[j][0] = 0;
-            batch_.b.logits[j]    = compute_last_logits && is_last_token;
+            batch_.b.logits[j] = compute_last_logits && is_last_token;
         }
 
         if (llama_decode(ctx_, batch_.b) != 0) {
@@ -60,6 +61,10 @@ void kv_cache::clear() {
     if (mem) {
         llama_memory_clear(mem, /*data=*/false);
     }
+}
+
+void kv_cache::set_pos(const int pos) noexcept {
+    current_pos_ = std::max(0, pos);
 }
 
 int kv_cache::context_budget() const noexcept {
@@ -100,7 +105,7 @@ kv_cache::transaction::transaction(kv_cache &kv) noexcept
 
 kv_cache::transaction::~transaction() noexcept {
     if (kv_ && !committed_) {
-        (void)kv_->truncate_to(saved_pos_);
+        (void) kv_->truncate_to(saved_pos_);
     }
 }
 

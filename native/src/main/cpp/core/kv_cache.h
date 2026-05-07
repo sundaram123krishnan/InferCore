@@ -16,43 +16,59 @@
 class kv_cache {
 public:
     kv_cache() = default;
+
     backend_status init(llama_context *ctx, int batch_capacity);
+
     backend_status append(const std::vector<llama_token> &tokens, bool compute_last_logits);
+
     void clear();
+
+    void set_pos(int pos) noexcept;
+
     int context_budget() const noexcept;
+
     bool can_fit(int incoming) const noexcept;
+
     class transaction;
+
     [[nodiscard]] transaction begin_transaction() noexcept;
 
 private:
     friend class transaction;
+
     backend_status truncate_to(int pos);
-    llama_context    *ctx_{nullptr};
+
+    llama_context *ctx_{nullptr};
     llama_batch_owner batch_;
-    int               batch_capacity_{0};
-    int               current_pos_{0};
+    int batch_capacity_{0};
+    int current_pos_{0};
 };
 
 
 class kv_cache::transaction {
 public:
     ~transaction() noexcept;
+
     void commit() noexcept;
 
     backend_status truncate_after(int offset) noexcept;
 
-    transaction(const transaction &)            = delete;
+    transaction(const transaction &) = delete;
+
     transaction &operator=(const transaction &) = delete;
+
     transaction(transaction &&) noexcept;
-    transaction &operator=(transaction &&)      = delete;
+
+    transaction &operator=(transaction &&) = delete;
 
 private:
     friend class kv_cache;
+
     explicit transaction(kv_cache &kv) noexcept;
 
     kv_cache *kv_;
-    int       saved_pos_;
-    bool      committed_;
+    int saved_pos_;
+    bool committed_;
 };
 
 #endif // INFERCORE_KV_CACHE_H
