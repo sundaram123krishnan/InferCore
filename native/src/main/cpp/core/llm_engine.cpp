@@ -1,8 +1,7 @@
 #include "llm_engine.h"
+#include "utils/engine_state_utils.h"
 #include "utils/file_utils.h"
 #include "utils/token_utils.h"
-
-#include <android/log.h>
 #include <filesystem>
 #include <vector>
 
@@ -12,19 +11,20 @@ llm_engine::llm_engine(engine_config &cfg) : cfg_(cfg) {}
 llm_engine::~llm_engine() = default;
 
 void llm_engine::discard_draft_locked() {
+    if (draft_txn_ && family_ && !family_->supports_kv_rollback) {
+        draft_txn_->commit();
+    }
     draft_txn_.reset();
     draft_input_.clear();
     draft_tokens_.clear();
 }
 
 void llm_engine::request_cancel() noexcept {
-    engine_state expected = state_.load(std::memory_order_relaxed);
+    const engine_state expected = state_.load(std::memory_order_relaxed);
     switch (expected) {
         case engine_state::PREFILLING:
         case engine_state::DECODING:
-            state_.compare_exchange_strong(expected, engine_state::CANCELLED,
-                                           std::memory_order_relaxed,
-                                           std::memory_order_relaxed);
+            (void) utils::try_cancel_from(state_, expected);
             break;
         default:
             break;
@@ -38,9 +38,8 @@ backend_status llm_engine::prefill_draft_locked(const std::string &input) {
     if (input.empty()) {
         return backend_status::OK;
     }
-    const std::string sys_role = cfg_.mode == inference_mode::TOOL_CALLING ? "developer" : "system";
     const std::string formatted = chat_templates_.format_user_turn(
-            cfg_.ctx_config.system_prompt, input, sys_role);
+            cfg_.ctx_config.system_prompt, input, "system");
     if (formatted.empty()) {
         discard_draft_locked();
         return backend_status::OK;
@@ -99,7 +98,7 @@ backend_status llm_engine::prefill_draft(const std::string &input) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
-    if (!cfg_.ctx_config.enable_draft_prefill) {
+    if (!cfg_.ctx_config.enable_draft_prefill || !(family_ && family_->supports_kv_rollback)) {
         return backend_status::OK;
     }
     std::unique_lock<std::mutex> lock(engine_mutex_, std::try_to_lock);
@@ -146,11 +145,6 @@ backend_status llm_engine::load_model() {
     }
 
     auto cparams = to_llama_context_params(cfg_.ctx_config);
-    cparams.abort_callback = [](void *data) -> bool {
-        return static_cast<std::atomic<engine_state> *>(data)->load(
-                std::memory_order_relaxed) == engine_state::CANCELLED;
-    };
-    cparams.abort_callback_data = &state_;
     ctx_ = llama_context_ptr{llama_init_from_model(model_.get(), cparams)};
     if (!ctx_) {
         state_.store(engine_state::ERROR);
@@ -165,9 +159,19 @@ backend_status llm_engine::load_model() {
         return backend_status::ERROR_SAMPLER_NOT_INITIALIZED;
     }
 
-    if (!chat_templates_.init(model_.get())) {
+    family_ = &resolve_family(model_.get());
+
+    if (!chat_templates_.init(model_.get(), family_->chat_template_override)) {
         state_.store(engine_state::ERROR);
         return backend_status::ERROR_CONTEXT_CREATION_FAILED;
+    }
+
+    extra_stops_.clear();
+    for (auto stop: family_->extra_stop_literals) {
+        const auto toks = tokenize(std::string(stop), false);
+        if (toks.size() == 1) {
+            extra_stops_.insert(toks[0]);
+        }
     }
 
     if (auto s = kv_.init(ctx_.get(), cfg_.ctx_config.batch_size); s != backend_status::OK) {
@@ -213,6 +217,8 @@ llm_engine::tokenize(const std::string &text, const bool add_special) const {
 
 chat_result llm_engine::chat(const std::string &input,
                              std::function<void(const std::string &)> callback) {
+    const int entry_state = static_cast<int>(state_.load());
+
     if (state_.load() != engine_state::READY) {
         return {backend_status::ERROR_NOT_INITIALIZED, {}};
     }
@@ -228,8 +234,9 @@ chat_result llm_engine::chat(const std::string &input,
 
     if (auto s = prefill_draft_locked(input); s != backend_status::OK) {
         const bool cancelled = state_.load() == engine_state::CANCELLED;
+        const auto status = cancelled ? backend_status::ERROR_CANCELLED : s;
         state_.store(engine_state::READY);
-        return {cancelled ? backend_status::ERROR_CANCELLED : s, stats};
+        return {status, stats};
     }
 
     if (!draft_txn_) {
@@ -252,8 +259,12 @@ chat_result llm_engine::chat(const std::string &input,
 
     int64_t t_first_token_us = 0;
 
+    // No partial KV rollback for hybrid models and disable draft prefilling as well, as if
+    const bool commit_on_exit = !(family_ && family_->supports_kv_rollback);
+
     for (int i = 0; i < budget; ++i) {
         if (state_.load() == engine_state::CANCELLED) {
+            if (commit_on_exit) txn->commit();
             state_.store(engine_state::READY);
             return {backend_status::ERROR_CANCELLED, stats};
         }
@@ -261,7 +272,7 @@ chat_result llm_engine::chat(const std::string &input,
         const llama_token tok = common_sampler_sample(sampler_.get(), ctx_.get(), -1);
         common_sampler_accept(sampler_.get(), tok, true);
 
-        if (llama_vocab_is_eog(vocab, tok)) {
+        if (llama_vocab_is_eog(vocab, tok) || extra_stops_.count(tok)) {
             break;
         }
 
@@ -275,8 +286,10 @@ chat_result llm_engine::chat(const std::string &input,
 
         if (auto s = kv_.append({tok}, true); s != backend_status::OK) {
             const bool cancelled = state_.load() == engine_state::CANCELLED;
+            const auto status = cancelled ? backend_status::ERROR_CANCELLED : s;
+            if (commit_on_exit) txn->commit();
             state_.store(engine_state::READY);
-            return {cancelled ? backend_status::ERROR_CANCELLED : s, stats};
+            return {status, stats};
         }
 
         ++stats.tokens_generated;
@@ -308,9 +321,8 @@ backend_status llm_engine::prefill_system_prompt_locked() {
 
     thread_pools_.attach_prefill(ctx_.get());
 
-    const std::string role = cfg_.mode == inference_mode::TOOL_CALLING ? "developer" : "system";
     const std::string formatted = chat_templates_.format_system_prompt(
-            cfg_.ctx_config.system_prompt, role);
+            cfg_.ctx_config.system_prompt, "system");
 
     if (formatted.empty()) {
         thread_pools_.attach_generation(ctx_.get());
@@ -328,6 +340,41 @@ backend_status llm_engine::prefill_system_prompt_locked() {
     if (append_status != backend_status::OK) {
         return backend_status::ERROR_SYSTEM_PREFILL_FAILED;
     }
+    return backend_status::OK;
+}
 
+backend_status llm_engine::save_snapshot(const std::string &path) {
+    if (state_.load() != engine_state::READY) {
+        return backend_status::ERROR_NOT_INITIALIZED;
+    }
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+    if (!ctx_) {
+        return backend_status::ERROR_NOT_INITIALIZED;
+    }
+    const size_t bytes = llama_state_seq_save_file(ctx_.get(), path.c_str(), 0,
+                                                   nullptr, 0);
+    return bytes == 0 ? backend_status::ERROR_SAVE_SESSION_FAILED : backend_status::OK;
+}
+
+backend_status llm_engine::load_snapshot(const std::string &path) {
+    if (state_.load() != engine_state::READY) {
+        return backend_status::ERROR_NOT_INITIALIZED;
+    }
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+    if (!ctx_) {
+        return backend_status::ERROR_NOT_INITIALIZED;
+    }
+    if (!std::filesystem::exists(path)) {
+        return backend_status::ERROR_FILE_NOT_FOUND;
+    }
+    size_t n_out = 0;
+    const size_t bytes = llama_state_seq_load_file(ctx_.get(), path.c_str(), 0, nullptr, 0, &n_out);
+    if (bytes == 0) {
+        return backend_status::ERROR_LOAD_SESSION_FAILED;
+    }
+    llama_memory_t mem = llama_get_memory(ctx_.get());
+    const llama_pos pos_max = mem ? llama_memory_seq_pos_max(mem, 0) : -1;
+    kv_.set_pos(pos_max < 0 ? 0 : static_cast<int>(pos_max) + 1);
+    discard_draft_locked();
     return backend_status::OK;
 }
