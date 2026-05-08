@@ -6,7 +6,7 @@
 
 
 backend_status thread_pools_mgr::init(const int requested_threads) {
-    std::vector<int> ordered_cores = android_cpu_affinity::DetectCoresByMaxFrequency();
+    std::vector<int> ordered_cores = android_cpu_affinity::detect_cores_by_max_frequency();
     if (ordered_cores.empty()) {
         ordered_cores.push_back(0);
     }
@@ -78,6 +78,6 @@ thread_pools_mgr::make_pool(const int n_threads, const std::vector<int> &cores, 
     tpp.n_threads = n_threads;
     tpp.strict_cpu = strict;
     tpp.poll = poll;
-    android_cpu_affinity::FillGgmlCpuMask(cores, tpp.cpumask, GGML_MAX_N_THREADS);
+    android_cpu_affinity::fill_ggml_cpu_mask(cores, tpp.cpumask, GGML_MAX_N_THREADS);
     return ggml_threadpool_ptr{ggml_threadpool_new(&tpp)};
 }
