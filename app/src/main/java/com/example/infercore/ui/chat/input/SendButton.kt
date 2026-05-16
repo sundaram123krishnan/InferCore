@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,9 +24,10 @@ import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun SendButton(
+    modifier: Modifier = Modifier,
     inferenceState: InferenceState,
     onSend: () -> Unit,
-    modifier: Modifier = Modifier,
+    onStop: () -> Unit = {},
 ) {
     val dimens = InferCoreTheme.dimens
     val primary = MaterialTheme.colorScheme.primary
@@ -32,6 +36,7 @@ fun SendButton(
     FloatingActionButton(
         onClick = when (inferenceState) {
             is InferenceState.Ready -> onSend
+            is InferenceState.Generating -> onStop
             else -> ({ })
         },
         modifier = modifier,
@@ -56,11 +61,21 @@ fun SendButton(
             horizontalArrangement = Arrangement.Center,
         ) {
             when (inferenceState) {
-                is InferenceState.Switching,
                 is InferenceState.Generating -> {
-                    CircularProgressIndicator(
-                        Modifier.size(dimens.iconSizeMd),
-                        color = MaterialTheme.colorScheme.onPrimary,
+                    Icon(
+                        imageVector = Icons.Filled.Stop,
+                        contentDescription = "Stop generation",
+                        modifier = Modifier.size(dimens.iconSizeMd),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+
+                is InferenceState.Switching -> {
+                    Icon(
+                        imageVector = Icons.Filled.Sync,
+                        contentDescription = "Switching model",
+                        modifier = Modifier.size(dimens.iconSizeMd),
+                        tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.5f),
                     )
                 }
 

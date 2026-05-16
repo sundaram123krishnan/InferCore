@@ -9,6 +9,10 @@ interface NativeInferenceEngine {
         fun onStateChanged(stateCode: Int, statusCode: Int)
     }
 
+    interface GenerateCallback {
+        fun onToken(token: String)
+    }
+
     fun loadBackend(
         path: String,
         backendType: BackendType,
@@ -20,7 +24,7 @@ interface NativeInferenceEngine {
 
     fun prefillDraft(prompt: String): NativeStatus
 
-    fun generate(prompt: String, callback: (String) -> Unit): NativeStatus
+    fun generate(prompt: String, callback: GenerateCallback): NativeStatus
     fun cancel(): NativeStatus
     fun unload(): NativeStatus
     fun saveSession(path: String): NativeStatus

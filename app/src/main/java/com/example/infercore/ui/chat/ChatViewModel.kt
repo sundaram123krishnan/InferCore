@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.InferenceGateway
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.ModelRepository
 import com.example.infercore.domain.usecase.chat.GenerateChatResponseUseCase
@@ -115,6 +114,12 @@ class ChatViewModel @Inject constructor(
                 requiredMode = PromptRouter.resolve(messageText),
                 onUpdate = makeOnUpdate(assistantId),
             )
+        }
+    }
+
+    fun cancelGeneration() {
+        viewModelScope.launch(dispatchers.io) {
+            generationFeature.cancel()
         }
     }
 

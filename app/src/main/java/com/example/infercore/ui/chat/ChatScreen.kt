@@ -26,6 +26,7 @@ fun ChatScreen(modifier: Modifier = Modifier, viewModel: ChatViewModel = hiltVie
         tokens = tokens,
         onInputChange = viewModel::updateInputText,
         onSend = viewModel::sendMessage,
+        onStop = viewModel::cancelGeneration,
         modifier = modifier
     )
 }

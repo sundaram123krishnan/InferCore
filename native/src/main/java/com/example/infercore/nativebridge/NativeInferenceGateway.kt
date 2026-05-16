@@ -209,13 +209,17 @@ class NativeInferenceGateway(
                 }
             }
 
-            val status: NativeStatus = withContext(dispatcher) {
-                engine.generate(prompt) { token ->
+            val generateCallback = object : NativeInferenceEngine.GenerateCallback {
+                override fun onToken(token: String) {
                     val result = tokenChannel.trySendBlocking(token)
                     if (result.isFailure) {
                         logger.e("Token channel closed before token delivery completed")
                     }
                 }
+            }
+
+            val status: NativeStatus = withContext(dispatcher) {
+                engine.generate(prompt, generateCallback)
             }
 
             tokenChannel.close()
@@ -230,12 +234,15 @@ class NativeInferenceGateway(
                     }
 
                     is InferenceResult.Failure -> {
-                        _state.value = if (status == NativeStatus.ERROR_BUSY) {
-                            wrapState(resolveInferenceState())
-                        } else {
-                            InferenceState.Error(result.error)
+                        _state.value =
+                            if (status == NativeStatus.ERROR_BUSY || status == NativeStatus.ERROR_CANCELLED) {
+                                wrapState(resolveInferenceState())
+                            } else {
+                                InferenceState.Error(result.error)
+                            }
+                        if (status != NativeStatus.ERROR_CANCELLED) {
+                            trySend(GenerationEvent.Failed(result.error))
                         }
-                        trySend(GenerationEvent.Failed(result.error))
                     }
                 }
             }
@@ -243,7 +250,7 @@ class NativeInferenceGateway(
     }
 
     override suspend fun cancelGeneration(): InferenceResult<Unit> {
-        val status = withContext(dispatcher) { engine.cancel() }
+        val status = withContext(Dispatchers.IO) { engine.cancel() }
         return status.toInferenceResult()
     }
 
