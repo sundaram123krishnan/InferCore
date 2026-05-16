@@ -2,6 +2,7 @@ package com.example.infercore.nativebridge
 
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.InferenceMode
+import com.example.infercore.nativebridge.NativeInferenceEngine.GenerateCallback
 import com.example.infercore.nativebridge.NativeInferenceEngine.LoadStateCallback
 import com.example.infercore.nativebridge.status.NativeStatus
 
@@ -11,11 +12,7 @@ class JniInferenceEngine : NativeInferenceEngine {
             System.loadLibrary("infercore")
         }
     }
-
-    fun interface GenerateCallback {
-        fun onToken(token: String)
-    }
-
+    // TODO: Too much params, wrap it in a data class
     override fun loadBackend(
         path: String,
         backendType: BackendType,
@@ -32,10 +29,9 @@ class JniInferenceEngine : NativeInferenceEngine {
         return NativeStatus.fromCode(statusCode)
     }
 
-    override fun generate(prompt: String, callback: (String) -> Unit): NativeStatus {
+    override fun generate(prompt: String, callback: GenerateCallback): NativeStatus {
         return try {
-            val listener = GenerateCallback { token -> callback(token) }
-            val statusCode = generateResponseNative(prompt, listener)
+            val statusCode = generateResponseNative(prompt, callback)
             NativeStatus.fromCode(statusCode)
         } catch (_: Throwable) {
             NativeStatus.ERROR_JNI_EXCEPTION
