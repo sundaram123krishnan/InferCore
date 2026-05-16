@@ -2,7 +2,6 @@
 #define INFERCORE_LLM_ENGINE_H
 
 #include "backend_status.h"
-#include "chat_result.h"
 #include "chat_templates.h"
 #include "engine_config.h"
 #include "kv_cache.h"
@@ -27,12 +26,12 @@
 
 enum class engine_state {
     UNINITIALIZED = 0,
-    LOADING       = 1,
-    PREFILLING    = 2,
-    READY         = 3,
-    DECODING      = 4,
-    CANCELLED     = 5,
-    ERROR         = 6,
+    LOADING = 1,
+    PREFILLING = 2,
+    READY = 3,
+    DECODING = 4,
+    CANCELLED = 5,
+    ERROR = 6,
 };
 
 
@@ -44,8 +43,8 @@ public:
 
     backend_status load_model();
 
-    chat_result chat(const std::string &input,
-                     std::function<void(const std::string &)> callback);
+    backend_status
+    chat(const std::string &input, std::function<void(const std::string &)> callback);
 
     backend_status prefill_draft(const std::string &input);
 
