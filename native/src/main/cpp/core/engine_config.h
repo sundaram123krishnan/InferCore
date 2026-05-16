@@ -5,6 +5,7 @@
 #include "sampling.h"
 
 #include <string>
+#include <string_view>
 
 enum class inference_mode {
     CHAT,
@@ -45,5 +46,12 @@ struct engine_config {
 llama_model_params     to_llama_model_params(const llm_model_config &cfg);
 llama_context_params   to_llama_context_params(const llm_ctx_config &cfg);
 common_params_sampling to_sampler_params(const llm_ctx_config &cfg, inference_mode mode);
+
+// Hardcoded defaults used until per-field config is propagated from Kotlin.
+// TODO: replace with values forwarded from the Kotlin side.
+engine_config default_engine_config(std::string_view model_path,
+                                    bool             tool_calling,
+                                    bool             enable_draft,
+                                    std::string_view system_session_cache);
 
 #endif // INFERCORE_ENGINE_CONFIG_H
