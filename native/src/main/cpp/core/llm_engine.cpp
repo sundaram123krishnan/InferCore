@@ -36,6 +36,7 @@ backend_status llm_engine::prefill_draft_locked(const std::string &input) {
         return backend_status::OK;
     }
     if (input.empty()) {
+        discard_draft_locked();
         return backend_status::OK;
     }
     const std::string formatted = chat_templates_.format_user_turn(
@@ -215,18 +216,13 @@ llm_engine::tokenize(const std::string &text, const bool add_special) const {
     return tokens;
 }
 
-chat_result llm_engine::chat(const std::string &input,
-                             std::function<void(const std::string &)> callback) {
-    const int entry_state = static_cast<int>(state_.load());
-
+backend_status llm_engine::chat(const std::string &input,
+                                std::function<void(const std::string &)> callback) {
     if (state_.load() != engine_state::READY) {
-        return {backend_status::ERROR_NOT_INITIALIZED, {}};
+        return backend_status::ERROR_NOT_INITIALIZED;
     }
 
     std::lock_guard<std::mutex> lock(engine_mutex_);
-
-    chat_stats stats{};
-    const int64_t t_start_us = ggml_time_us();
 
     state_.store(engine_state::PREFILLING);
 
@@ -234,14 +230,13 @@ chat_result llm_engine::chat(const std::string &input,
 
     if (auto s = prefill_draft_locked(input); s != backend_status::OK) {
         const bool cancelled = state_.load() == engine_state::CANCELLED;
-        const auto status = cancelled ? backend_status::ERROR_CANCELLED : s;
         state_.store(engine_state::READY);
-        return {status, stats};
+        return cancelled ? backend_status::ERROR_CANCELLED : s;
     }
 
     if (!draft_txn_) {
         state_.store(engine_state::READY);
-        return {backend_status::ERROR_CONTEXT_OVERFLOW, stats};
+        return backend_status::ERROR_CONTEXT_OVERFLOW;
     }
 
     std::optional<kv_cache::transaction> txn;
@@ -250,14 +245,10 @@ chat_result llm_engine::chat(const std::string &input,
 
     state_.store(engine_state::DECODING);
 
-    const int64_t t_gen_start_us = ggml_time_us();
-
     const llama_vocab *vocab = llama_model_get_vocab(model_.get());
     const int cfg_max_gen = cfg_.ctx_config.max_gen_tokens > 0 ? cfg_.ctx_config.max_gen_tokens
                                                                : kv_.context_budget();
     const int budget = std::min(cfg_max_gen, kv_.context_budget());
-
-    int64_t t_first_token_us = 0;
 
     // No partial KV rollback for hybrid models and disable draft prefilling as well, as if
     const bool commit_on_exit = !(family_ && family_->supports_kv_rollback);
@@ -266,7 +257,7 @@ chat_result llm_engine::chat(const std::string &input,
         if (state_.load() == engine_state::CANCELLED) {
             if (commit_on_exit) txn->commit();
             state_.store(engine_state::READY);
-            return {backend_status::ERROR_CANCELLED, stats};
+            return backend_status::ERROR_CANCELLED;
         }
 
         const llama_token tok = common_sampler_sample(sampler_.get(), ctx_.get(), -1);
@@ -280,38 +271,18 @@ chat_result llm_engine::chat(const std::string &input,
         if (callback) {
             callback(piece);
         }
-        if (t_first_token_us == 0) {
-            t_first_token_us = ggml_time_us();
-        }
 
         if (auto s = kv_.append({tok}, true); s != backend_status::OK) {
             const bool cancelled = state_.load() == engine_state::CANCELLED;
-            const auto status = cancelled ? backend_status::ERROR_CANCELLED : s;
             if (commit_on_exit) txn->commit();
             state_.store(engine_state::READY);
-            return {status, stats};
+            return cancelled ? backend_status::ERROR_CANCELLED : s;
         }
-
-        ++stats.tokens_generated;
     }
 
     txn->commit();
-
-    const int64_t t_end_us = ggml_time_us();
-
-    const int64_t gen_duration_us = t_end_us - t_gen_start_us;
-    if (stats.tokens_generated > 0 && gen_duration_us > 0) {
-        stats.tokens_per_second =
-                static_cast<double>(stats.tokens_generated) /
-                (static_cast<double>(gen_duration_us) / 1e6);
-    }
-
-    stats.wall_time_us = t_end_us - t_start_us;
-    stats.time_to_first_token_us = t_first_token_us > 0 ? (t_first_token_us - t_start_us)
-                                                        : 0;
-
     state_.store(engine_state::READY);
-    return {backend_status::OK, stats};
+    return backend_status::OK;
 }
 
 backend_status llm_engine::prefill_system_prompt_locked() {
