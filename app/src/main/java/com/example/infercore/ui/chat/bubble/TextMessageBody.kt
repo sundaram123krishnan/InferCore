@@ -10,28 +10,26 @@ import androidx.compose.ui.text.style.TextAlign
 import com.example.infercore.ui.chat.MessageContent
 import com.example.infercore.ui.chat.MessageState
 import com.example.infercore.ui.theme.InferCoreTheme
-import com.example.infercore.ui.util.splitPerf
 
 @Composable
 fun TextMessageBody(content: MessageContent.Text, messageState: MessageState) {
     val dimens = InferCoreTheme.dimens
-    val (bodyText, perfText) = splitPerf(content.body)
 
     when (messageState) {
         is MessageState.Chat.Thinking -> ThinkingShimmer()
         is MessageState.Chat.Generating, is MessageState.Idle -> {
             Text(
-                text = bodyText,
+                text = content.body,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
         else -> {}
     }
-
-    if (perfText != null) {
+    // TODO: Implement chat stats
+    if (messageState is MessageState.Idle) {
         Text(
-            text = perfText,
+            text = "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             modifier = Modifier

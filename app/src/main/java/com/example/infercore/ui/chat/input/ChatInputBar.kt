@@ -29,6 +29,7 @@ fun ChatInputBar(
     inferenceState: InferenceState,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onStop: () -> Unit,
     tokens: ChatScreenTokens,
     modifier: Modifier = Modifier,
 ) {
@@ -88,6 +89,7 @@ fun ChatInputBar(
                 SendButton(
                     inferenceState = inferenceState,
                     onSend = onSend,
+                    onStop = onStop,
                 )
             }
         }

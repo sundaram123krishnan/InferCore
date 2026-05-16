@@ -45,6 +45,10 @@ class ChatGenerationFeature(
         }
     }
 
+    suspend fun cancel() {
+        inferenceGateway.cancelGeneration()
+    }
+
     private suspend fun runGeneration(
         prompt: String, mode: InferenceMode,
         onUpdate: (GenerationUpdate) -> Unit,

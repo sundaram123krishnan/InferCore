@@ -20,6 +20,7 @@ internal fun ChatScreenContent(
     state: ChatUiState, listState: LazyListState, tokens: ChatScreenTokens,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dimens = InferCoreTheme.dimens
@@ -41,6 +42,7 @@ internal fun ChatScreenContent(
             inferenceState = state.inferenceState,
             onInputChange = onInputChange,
             onSend = onSend,
+            onStop = onStop,
             tokens = tokens,
             modifier = Modifier.padding(
                 PaddingValues(
