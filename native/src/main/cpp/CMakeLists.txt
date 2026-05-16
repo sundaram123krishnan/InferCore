@@ -30,12 +30,18 @@ configure_file(
 add_library(infercore SHARED
         native-lib.cpp
         core/llm_engine.cpp
-        core/llm_engine_internal.cpp
+        core/chat_templates.cpp
+        core/threadpools.cpp
+        core/kv_cache.cpp
+        core/engine_config.cpp
+        core/model_family.cpp
         core/utils/token_utils.cpp
         core/utils/string_utils.cpp
-        core/utils/model_meta.cpp
+        core/utils/file_utils.cpp
+        core/utils/engine_state_utils.cpp
         core/android_cpu_affinity.cpp
-        core/prompt_templates.cpp
+        core/jni/engine_registry.cpp
+        core/jni/jni_callbacks.cpp
 )
 
 target_include_directories(infercore PRIVATE
@@ -43,13 +49,14 @@ target_include_directories(infercore PRIVATE
         ${CMAKE_CURRENT_BINARY_DIR}/generated
         ${LLAMA_DIR}/include
         ${LLAMA_DIR}/common
+        ${LLAMA_DIR}/vendor
         ${LLAMA_DIR}
 )
 
 target_link_libraries(infercore
         PRIVATE
         llama
-        common
+        llama-common
         ggml
         android
         log
