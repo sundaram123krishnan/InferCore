@@ -5,8 +5,7 @@
 #include <filesystem>
 #include <vector>
 
-
-llm_engine::llm_engine(engine_config &cfg) : cfg_(cfg) {}
+llm_engine::llm_engine(engine_config& cfg) : cfg_(cfg) {}
 
 llm_engine::~llm_engine() = default;
 
@@ -22,16 +21,16 @@ void llm_engine::discard_draft_locked() {
 void llm_engine::request_cancel() noexcept {
     const engine_state expected = state_.load(std::memory_order_relaxed);
     switch (expected) {
-        case engine_state::PREFILLING:
-        case engine_state::DECODING:
-            (void) utils::try_cancel_from(state_, expected);
-            break;
-        default:
-            break;
+    case engine_state::PREFILLING:
+    case engine_state::DECODING:
+        (void) utils::try_cancel_from(state_, expected);
+        break;
+    default:
+        break;
     }
 }
 
-backend_status llm_engine::prefill_draft_locked(const std::string &input) {
+backend_status llm_engine::prefill_draft_locked(const std::string& input) {
     if (!input.empty() && input == draft_input_) {
         return backend_status::OK;
     }
@@ -39,8 +38,7 @@ backend_status llm_engine::prefill_draft_locked(const std::string &input) {
         discard_draft_locked();
         return backend_status::OK;
     }
-    const std::string formatted = chat_templates_.format_user_turn(
-            cfg_.ctx_config.system_prompt, input, "system");
+    const std::string formatted = chat_templates_.format_user_turn(cfg_.ctx_config.system_prompt, input, "system");
     if (formatted.empty()) {
         discard_draft_locked();
         return backend_status::OK;
@@ -70,8 +68,7 @@ backend_status llm_engine::prefill_draft_locked(const std::string &input) {
                 return backend_status::OK;
             }
             if (!suffix.empty()) {
-                if (auto s = kv_.append(suffix, true);
-                        s != backend_status::OK) {
+                if (auto s = kv_.append(suffix, true); s != backend_status::OK) {
                     discard_draft_locked();
                     return s;
                 }
@@ -95,7 +92,7 @@ backend_status llm_engine::prefill_draft_locked(const std::string &input) {
     return backend_status::OK;
 }
 
-backend_status llm_engine::prefill_draft(const std::string &input) {
+backend_status llm_engine::prefill_draft(const std::string& input) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
@@ -132,9 +129,7 @@ backend_status llm_engine::load_model() {
     }
 
     const auto mparams = to_llama_model_params(cfg_.model_config);
-    model_ = llama_model_ptr{
-            llama_model_load_from_file(cfg_.model_config.model_path.c_str(), mparams)
-    };
+    model_ = llama_model_ptr{llama_model_load_from_file(cfg_.model_config.model_path.c_str(), mparams)};
     if (!model_) {
         state_.store(engine_state::ERROR);
         return backend_status::ERROR_MODEL_LOAD_FAILED;
@@ -168,7 +163,7 @@ backend_status llm_engine::load_model() {
     }
 
     extra_stops_.clear();
-    for (auto stop: family_->extra_stop_literals) {
+    for (auto stop : family_->extra_stop_literals) {
         const auto toks = tokenize(std::string(stop), false);
         if (toks.size() == 1) {
             extra_stops_.insert(toks[0]);
@@ -189,25 +184,22 @@ backend_status llm_engine::load_model() {
     return backend_status::OK;
 }
 
-std::vector<llama_token>
-llm_engine::tokenize(const std::string &text, const bool add_special) const {
+std::vector<llama_token> llm_engine::tokenize(const std::string& text, const bool add_special) const {
     if (!model_ || text.empty()) {
         return {};
     }
 
-    const llama_vocab *vocab = llama_model_get_vocab(model_.get());
+    const llama_vocab* vocab = llama_model_get_vocab(model_.get());
     std::vector<llama_token> tokens(text.size() + 2);
 
-    int n = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()),
-                           tokens.data(), static_cast<int>(tokens.size()),
-                           add_special, true);
+    int n = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()), tokens.data(),
+                           static_cast<int>(tokens.size()), add_special, true);
 
     // if the allocated buffer is too small, we would resize it with the correct size
     if (n < 0) {
         tokens.resize(static_cast<size_t>(-n));
-        n = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()),
-                           tokens.data(), static_cast<int>(tokens.size()),
-                           add_special, true);
+        n = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()), tokens.data(),
+                           static_cast<int>(tokens.size()), add_special, true);
     }
     if (n <= 0) {
         return {};
@@ -216,8 +208,7 @@ llm_engine::tokenize(const std::string &text, const bool add_special) const {
     return tokens;
 }
 
-backend_status llm_engine::chat(const std::string &input,
-                                std::function<void(const std::string &)> callback) {
+backend_status llm_engine::chat(const std::string& input, std::function<void(const std::string&)> callback) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
@@ -245,9 +236,8 @@ backend_status llm_engine::chat(const std::string &input,
 
     state_.store(engine_state::DECODING);
 
-    const llama_vocab *vocab = llama_model_get_vocab(model_.get());
-    const int cfg_max_gen = cfg_.ctx_config.max_gen_tokens > 0 ? cfg_.ctx_config.max_gen_tokens
-                                                               : kv_.context_budget();
+    const llama_vocab* vocab = llama_model_get_vocab(model_.get());
+    const int cfg_max_gen = cfg_.ctx_config.max_gen_tokens > 0 ? cfg_.ctx_config.max_gen_tokens : kv_.context_budget();
     const int budget = std::min(cfg_max_gen, kv_.context_budget());
 
     // No partial KV rollback for hybrid models and disable draft prefilling as well, as if
@@ -255,7 +245,8 @@ backend_status llm_engine::chat(const std::string &input,
 
     for (int i = 0; i < budget; ++i) {
         if (state_.load() == engine_state::CANCELLED) {
-            if (commit_on_exit) txn->commit();
+            if (commit_on_exit)
+                txn->commit();
             state_.store(engine_state::READY);
             return backend_status::ERROR_CANCELLED;
         }
@@ -274,7 +265,8 @@ backend_status llm_engine::chat(const std::string &input,
 
         if (auto s = kv_.append({tok}, true); s != backend_status::OK) {
             const bool cancelled = state_.load() == engine_state::CANCELLED;
-            if (commit_on_exit) txn->commit();
+            if (commit_on_exit)
+                txn->commit();
             state_.store(engine_state::READY);
             return cancelled ? backend_status::ERROR_CANCELLED : s;
         }
@@ -292,8 +284,7 @@ backend_status llm_engine::prefill_system_prompt_locked() {
 
     thread_pools_.attach_prefill(ctx_.get());
 
-    const std::string formatted = chat_templates_.format_system_prompt(
-            cfg_.ctx_config.system_prompt, "system");
+    const std::string formatted = chat_templates_.format_system_prompt(cfg_.ctx_config.system_prompt, "system");
 
     if (formatted.empty()) {
         thread_pools_.attach_generation(ctx_.get());
@@ -314,7 +305,7 @@ backend_status llm_engine::prefill_system_prompt_locked() {
     return backend_status::OK;
 }
 
-backend_status llm_engine::save_snapshot(const std::string &path) {
+backend_status llm_engine::save_snapshot(const std::string& path) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
@@ -322,12 +313,11 @@ backend_status llm_engine::save_snapshot(const std::string &path) {
     if (!ctx_) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
-    const size_t bytes = llama_state_seq_save_file(ctx_.get(), path.c_str(), 0,
-                                                   nullptr, 0);
+    const size_t bytes = llama_state_seq_save_file(ctx_.get(), path.c_str(), 0, nullptr, 0);
     return bytes == 0 ? backend_status::ERROR_SAVE_SESSION_FAILED : backend_status::OK;
 }
 
-backend_status llm_engine::load_snapshot(const std::string &path) {
+backend_status llm_engine::load_snapshot(const std::string& path) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }

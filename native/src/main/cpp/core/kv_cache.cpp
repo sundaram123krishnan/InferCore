@@ -1,14 +1,12 @@
 #include "kv_cache.h"
 
+#include "llama_raii.h"
 #include <algorithm>
 #include <android/log.h>
-#include "llama_raii.h"
-
 
 constexpr int kContextHeadroom = 8;
 
-
-backend_status kv_cache::init(llama_context *ctx, const int batch_capacity) {
+backend_status kv_cache::init(llama_context* ctx, const int batch_capacity) {
     ctx_ = ctx;
     batch_capacity_ = std::max(1, batch_capacity);
     batch_ = llama_batch_owner{llama_batch_init(batch_capacity_, 0, 1)};
@@ -18,8 +16,7 @@ backend_status kv_cache::init(llama_context *ctx, const int batch_capacity) {
     return backend_status::OK;
 }
 
-backend_status kv_cache::append(const std::vector<llama_token> &tokens,
-                                const bool compute_last_logits) {
+backend_status kv_cache::append(const std::vector<llama_token>& tokens, const bool compute_last_logits) {
     if (!ctx_ || !batch_.b.token) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
@@ -99,9 +96,7 @@ kv_cache::transaction kv_cache::begin_transaction() noexcept {
     return transaction{*this};
 }
 
-
-kv_cache::transaction::transaction(kv_cache &kv) noexcept
-    : kv_(&kv), saved_pos_(kv.current_pos_), committed_(false) {}
+kv_cache::transaction::transaction(kv_cache& kv) noexcept : kv_(&kv), saved_pos_(kv.current_pos_), committed_(false) {}
 
 kv_cache::transaction::~transaction() noexcept {
     if (kv_ && !committed_) {
@@ -113,8 +108,8 @@ void kv_cache::transaction::commit() noexcept {
     committed_ = true;
 }
 
-kv_cache::transaction::transaction(transaction &&other) noexcept
-    : kv_(other.kv_), saved_pos_(other.saved_pos_), committed_(other.committed_) {
+kv_cache::transaction::transaction(transaction&& other) noexcept :
+    kv_(other.kv_), saved_pos_(other.saved_pos_), committed_(other.committed_) {
     other.kv_ = nullptr;
 }
 

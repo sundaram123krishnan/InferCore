@@ -21,27 +21,25 @@ struct chat_format_options {
 };
 
 class chat_templates {
-public:
+  public:
     chat_templates() = default;
 
     // overriding jinja is needed for some models like qwen 3.5 and for functionGemma model
-    bool init(llama_model *model, std::string_view override_jinja = {});
+    bool init(llama_model* model, std::string_view override_jinja = {});
 
-    std::string format(const chat_format_options &opts) const;
+    std::string format(const chat_format_options& opts) const;
 
-    std::string format_system_prompt(const std::string &content,
-                                     const std::string &role = "system") const;
+    std::string format_system_prompt(const std::string& content, const std::string& role = "system") const;
 
     // This is essentially to stop tokenizing the system prompt again and again in each turn
-    std::string format_user_turn(const std::string &system_content,
-                                     const std::string &user_content,
-                                     const std::string &system_role = "system") const;
+    std::string format_user_turn(const std::string& system_content, const std::string& user_content,
+                                 const std::string& system_role = "system") const;
 
     bool ready() const noexcept { return templates_ != nullptr; }
 
     void reset() noexcept { templates_.reset(); }
 
-private:
+  private:
     common_chat_templates_ptr templates_;
 };
 

@@ -34,19 +34,17 @@ enum class engine_state {
     ERROR = 6,
 };
 
-
 class llm_engine {
-public:
-    llm_engine(engine_config &cfg);
+  public:
+    llm_engine(engine_config& cfg);
 
     ~llm_engine();
 
     backend_status load_model();
 
-    backend_status
-    chat(const std::string &input, std::function<void(const std::string &)> callback);
+    backend_status chat(const std::string& input, std::function<void(const std::string&)> callback);
 
-    backend_status prefill_draft(const std::string &input);
+    backend_status prefill_draft(const std::string& input);
 
     void request_cancel() noexcept;
 
@@ -56,15 +54,15 @@ public:
      * Can't come up with a good name
      * Whenever the mode swtiches from CHAT to TOOL_CALL the session is saved to a bin file
      * */
-    backend_status save_snapshot(const std::string &path);
+    backend_status save_snapshot(const std::string& path);
 
-    backend_status load_snapshot(const std::string &path);
+    backend_status load_snapshot(const std::string& path);
 
     inference_mode mode() const noexcept { return cfg_.mode; }
 
     engine_state state() const noexcept { return state_.load(std::memory_order_relaxed); }
 
-private:
+  private:
     mutable std::mutex engine_mutex_;
     std::atomic<engine_state> state_{engine_state::UNINITIALIZED};
 
@@ -77,7 +75,7 @@ private:
     thread_pools_mgr thread_pools_;
     kv_cache kv_;
 
-    const model_family *family_ = nullptr;
+    const model_family* family_ = nullptr;
     std::unordered_set<llama_token> extra_stops_;
 
     /*
@@ -87,11 +85,11 @@ private:
     std::string draft_input_;
     std::vector<llama_token> draft_tokens_;
 
-    std::vector<llama_token> tokenize(const std::string &text, bool add_special) const;
+    std::vector<llama_token> tokenize(const std::string& text, bool add_special) const;
 
     backend_status prefill_system_prompt_locked();
 
-    backend_status prefill_draft_locked(const std::string &input);
+    backend_status prefill_draft_locked(const std::string& input);
 
     void discard_draft_locked();
 };

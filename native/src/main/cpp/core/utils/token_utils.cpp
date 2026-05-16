@@ -2,12 +2,12 @@
 #include <algorithm>
 
 namespace utils {
-    int common_prefix_length(const std::vector<llama_token> &a, const std::vector<llama_token> &b) {
-        const size_t limit = std::min(a.size(), b.size());
-        size_t i = 0;
-        while (i < limit && a[i] == b[i]) {
-            ++i;
-        }
-        return static_cast<int>(i);
+int common_prefix_length(const std::vector<llama_token>& a, const std::vector<llama_token>& b) {
+    const size_t limit = std::min(a.size(), b.size());
+    size_t i = 0;
+    while (i < limit && a[i] == b[i]) {
+        ++i;
     }
+    return static_cast<int>(i);
+}
 } // namespace utils

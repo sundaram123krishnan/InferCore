@@ -7,11 +7,11 @@
 
 namespace engine_registry {
 
-    std::shared_ptr<llm_engine> set(std::shared_ptr<llm_engine> engine);
+std::shared_ptr<llm_engine> set(std::shared_ptr<llm_engine> engine);
 
-    std::shared_ptr<llm_engine> get();
+std::shared_ptr<llm_engine> get();
 
-    std::shared_ptr<llm_engine> reset();
+std::shared_ptr<llm_engine> reset();
 
 } // namespace engine_registry
 

@@ -7,8 +7,7 @@
 
 namespace utils {
 
-    [[nodiscard]] bool
-    try_cancel_from(std::atomic<engine_state> &state, engine_state expected) noexcept;
+[[nodiscard]] bool try_cancel_from(std::atomic<engine_state>& state, engine_state expected) noexcept;
 
 } // namespace utils
 

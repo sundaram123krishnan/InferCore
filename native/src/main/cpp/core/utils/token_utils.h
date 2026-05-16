@@ -5,8 +5,7 @@
 #include <vector>
 
 namespace utils {
-    [[nodiscard]] int common_prefix_length(const std::vector<llama_token> &a,
-                                           const std::vector<llama_token> &b);
+[[nodiscard]] int common_prefix_length(const std::vector<llama_token>& a, const std::vector<llama_token>& b);
 }
 
 #endif
