@@ -3,9 +3,8 @@ package com.example.infercore.ui.chat.feature
 import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.domain.inference.InferenceGateway
 import com.example.infercore.domain.inference.InferenceMode
-import com.example.infercore.domain.model.DataResult
+import com.example.infercore.domain.model.ModelsDownload
 import com.example.infercore.domain.usecase.chat.GenerateChatResponseUseCase
-import com.example.infercore.domain.usecase.model.GetLocalModelsUseCase
 import com.example.infercore.ui.util.ModelClassifier
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
@@ -13,7 +12,7 @@ import kotlinx.coroutines.withContext
 class ChatGenerationFeature(
     private val inferenceGateway: InferenceGateway,
     private val generateChatResponse: GenerateChatResponseUseCase,
-    private val getLocalModels: GetLocalModelsUseCase,
+    private val modelsDownload: ModelsDownload,
     private val dispatchers: DispatcherProvider,
     private val modelSwitcher: ChatModelSwitcher,
 ) {
@@ -24,11 +23,8 @@ class ChatGenerationFeature(
         val loadedMode = inferenceGateway.activeInferenceMode() ?: InferenceMode.CHAT
 
         if (requiredMode == InferenceMode.TOOL_CALLING && loadedMode == InferenceMode.CHAT) {
-            val localModels = getLocalModels().let {
-                if (it is DataResult.Success) it.value else emptyList()
-            }
-            val toolModel = localModels.firstOrNull {
-                ModelClassifier.resolveInferenceMode(it.name) == InferenceMode.TOOL_CALLING
+            val toolModel = modelsDownload.installedModels.value.firstOrNull {
+                ModelClassifier.resolveInferenceMode(it.fileName) == InferenceMode.TOOL_CALLING
             }
 
             if (toolModel == null) {
