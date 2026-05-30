@@ -54,33 +54,24 @@ internal class HuggingFaceApi @Inject constructor(private val http: JsonHttpClie
     private fun fetchRepos(query: String): List<ParsedRepo> {
         val json = http.fetchArray(HuggingFaceEndpoints.search(query)) ?: return emptyList()
 
-        val result = mutableListOf<ParsedRepo>()
-        for (i in 0 until json.length()) {
-            val repo = json.optJSONObject(i) ?: continue
-            val id = repo.optString("id").takeIf { it.isNotBlank() } ?: continue
-            val siblings = repo.optJSONArray("siblings") ?: continue
+        return json.mapObjects { repo ->
+            val id = repo.optString("id").takeIf { it.isNotBlank() } ?: return@mapObjects null
+            val fileNames = repo.optJSONArray("siblings")?.mapObjects { sibling ->
+                sibling.optString("rfilename").takeIf { it.endsWith(".gguf", ignoreCase = true) }
+            }.orEmpty()
 
-            val fileNames = (0 until siblings.length()).mapNotNull { j ->
-                siblings.optJSONObject(j)?.optString("rfilename")
-                    ?.takeIf { it.endsWith(".gguf", ignoreCase = true) }
-            }
-
-            if (fileNames.isNotEmpty()) result += ParsedRepo(id, fileNames)
+            if (fileNames.isEmpty()) null else ParsedRepo(id, fileNames)
         }
-        return result
     }
 
     private fun fetchFileSizes(repoId: String): Map<String, Long> {
         val json = http.fetchArray(HuggingFaceEndpoints.fileTree(repoId)) ?: return emptyMap()
 
-        val sizes = mutableMapOf<String, Long>()
-        for (i in 0 until json.length()) {
-            val file = json.optJSONObject(i) ?: continue
-            val path = file.optString("path").takeIf { it.isNotBlank() } ?: continue
-            val size = file.optLong("size", -1L)
-            if (size > 0) sizes[path] = size
-        }
-        return sizes
+        return json.mapObjects { file ->
+            val path = file.optString("path").takeIf { it.isNotBlank() } ?: return@mapObjects null
+            val size = file.optLong("size", -1L).takeIf { it > 0 } ?: return@mapObjects null
+            path to size
+        }.toMap()
     }
 
     private fun fetchAvatarUrl(provider: String): String {
