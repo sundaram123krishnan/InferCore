@@ -1,6 +1,8 @@
 package com.example.infercore.ui.util
 
 import com.example.infercore.domain.model.DownloadState
+import com.example.infercore.domain.util.progressFraction
+import com.example.infercore.domain.util.progressPercent
 
 fun formatSize(bytes: Long): String {
     if (bytes <= 0) return "0 B"
@@ -17,15 +19,13 @@ fun formatSize(bytes: Long): String {
 fun formatProgressLine(p: DownloadState.Downloading): String {
     val done = formatSize(p.bytesDone)
     val total = if (p.totalBytes > 0) formatSize(p.totalBytes) else "?"
-    val speed = if (p.mbps > 0.01) " · %.1f MB/s".format(p.mbps) else ""
+    val speed = if (p.mbps > 0.01) " (%.1f MB/s)".format(p.mbps) else ""
     return "$done / $total$speed"
 }
 
 fun aggregateProgress(downloads: Collection<DownloadState.Downloading>): Float {
     if (downloads.isEmpty()) return 0f
-    val done = downloads.sumOf { it.bytesDone }.toFloat()
-    val total = downloads.sumOf { it.totalBytes }.coerceAtLeast(1).toFloat()
-    return (done / total).coerceIn(0f, 1f)
+    return progressFraction(downloads.sumOf { it.bytesDone }, downloads.sumOf { it.totalBytes })
 }
 
 fun formatPercent(fraction: Float): String = "${(fraction * 100).toInt().coerceIn(0, 100)}%"
@@ -39,10 +39,12 @@ data class ParsedModelId(val provider: String, val modelName: String) {
                     provider = parts[0],
                     modelName = parts.last(),
                 )
+
                 parts.size == 2 -> ParsedModelId(
                     provider = parts[0],
                     modelName = parts[1],
                 )
+
                 else -> ParsedModelId(provider = "", modelName = id)
             }
         }

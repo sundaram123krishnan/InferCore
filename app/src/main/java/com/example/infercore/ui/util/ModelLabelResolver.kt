@@ -10,9 +10,7 @@ fun resolveModelName(installedModels: List<ModelInfo>, modelPath: String): Strin
     return trimmed.substringBeforeLast('.', trimmed)
 }
 
-fun resolveModelLabel(installedModels: List<ModelInfo>, selectedModelPath: String?): String {
-    if (installedModels.isEmpty()) return "No models"
-    if (selectedModelPath.isNullOrBlank()) return "No Model Selected"
-    val match = installedModels.firstOrNull { it.localPath == selectedModelPath }
-    return match?.displayName?.let(::truncateModelName) ?: "No Model Selected"
+fun ModelInfo.shortName(): String {
+    val name = fileName.trim()
+    return name.substringBeforeLast('.', name)
 }
