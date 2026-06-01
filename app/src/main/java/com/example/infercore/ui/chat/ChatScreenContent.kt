@@ -1,5 +1,6 @@
 package com.example.infercore.ui.chat
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -27,12 +28,15 @@ internal fun ChatScreenContent(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Spacer(Modifier.height(dimens.spaceLg))
-        ChatMessagesList(
-            messages = state.messages,
-            listState = listState,
-            tokens = tokens,
-            modifier = Modifier.weight(1f),
-        )
+        Box(modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()) {
+            ChatMessagesList(
+                messages = state.messages,
+                listState = listState,
+                tokens = tokens,
+            )
+        }
         ChatErrorText(
             message = state.lastError,
             modifier = Modifier.padding(horizontal = dimens.spaceSm),

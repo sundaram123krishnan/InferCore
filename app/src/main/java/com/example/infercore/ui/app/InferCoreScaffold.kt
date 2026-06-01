@@ -1,7 +1,11 @@
 package com.example.infercore.ui.app
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -16,17 +20,28 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.infercore.ui.chat.ChatScreen
+import com.example.infercore.ui.components.DownloadStrip
+import com.example.infercore.ui.components.EmptyState
+import com.example.infercore.ui.model.ModelScreen
 import com.example.infercore.ui.model.ModelViewModel
+import com.example.infercore.ui.navigation.AppContentState
 import com.example.infercore.ui.navigation.NavRoute
 import com.example.infercore.ui.navigation.drawer.ConnectedDrawer
 import com.example.infercore.ui.navigation.topbar.ConnectedTopBar
 import com.example.infercore.ui.theme.InferCoreSurface
+import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState) {
     val modelViewModel: ModelViewModel = hiltViewModel()
     val modelUiState by modelViewModel.uiState.collectAsState()
-    val isToolMode = modelUiState.inferenceMode == InferenceMode.TOOL_CALLING
+    val isToolMode = modelUiState.session.inferenceMode == InferenceMode.TOOL_CALLING
+
+    val contentState: AppContentState = if (modelUiState.installedModels.isEmpty()) {
+        AppContentState.NoModel
+    } else {
+        AppContentState.Ready
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -50,16 +65,43 @@ fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState
                     )
                 },
             ) { innerPadding ->
-                NavHost(
-                    navController = navController,
-                    startDestination = NavRoute.Chat.route,
-                    modifier = Modifier.padding(innerPadding),
-                ) {
-                    composable(NavRoute.Chat.route) {
-                        ChatScreen(modifier = Modifier.fillMaxSize())
-                    }
-                    composable(NavRoute.Settings.route) {
-                        PlaceholderScreen(title = "Settings")
+                Column(modifier = Modifier.padding(innerPadding)) {
+                    DownloadStrip(
+                        downloads = modelUiState.downloads,
+                        onClick = {
+                            navController.navigate(NavRoute.Models.route) { launchSingleTop = true }
+                        },
+                    )
+                    NavHost(
+                        navController = navController,
+                        startDestination = NavRoute.Chat.route,
+                    ) {
+                        composable(NavRoute.Chat.route) {
+                            when (contentState) {
+                                AppContentState.NoModel -> {
+                                    val dimens = InferCoreTheme.dimens
+                                    EmptyState(
+                                        icon = Icons.Outlined.Psychology,
+                                        title = "No model installed",
+                                        description = "Download a GGUF from Hugging Face, paste a direct URL, or import one from your device.",
+                                        actionLabel = "Get a model",
+                                        onAction = {
+                                            navController.navigate(NavRoute.Models.route) { launchSingleTop = true }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.spaceMd),
+                                    )
+                                }
+                                AppContentState.Ready -> {
+                                    ChatScreen(modifier = Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                        composable(NavRoute.Models.route) {
+                            ModelScreen(viewModel = modelViewModel)
+                        }
+                        composable(NavRoute.Settings.route) {
+                            PlaceholderScreen(title = "Settings")
+                        }
                     }
                 }
             }

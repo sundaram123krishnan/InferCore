@@ -7,11 +7,10 @@ import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.InferenceGateway
 import com.example.infercore.domain.inference.InferenceState
-import com.example.infercore.domain.model.ModelRepository
+import com.example.infercore.domain.model.ModelsDownload
 import com.example.infercore.domain.usecase.chat.GenerateChatResponseUseCase
 import com.example.infercore.domain.usecase.chat.ObserveChatInferenceStateUseCase
 import com.example.infercore.domain.usecase.chat.PrefillDraftPromptUseCase
-import com.example.infercore.domain.usecase.model.GetLocalModelsUseCase
 import com.example.infercore.ui.chat.feature.ChatDraftPrefillFeature
 import com.example.infercore.ui.chat.feature.ChatGenerationFeature
 import com.example.infercore.ui.chat.feature.ChatModelSwitcher
@@ -37,7 +36,7 @@ class ChatViewModel @Inject constructor(
     private val dispatchers: DispatcherProvider,
     @param:Named("ChatLogger") private val logger: Logger,
     @param:ApplicationContext private val context: Context,
-    repository: ModelRepository,
+    modelsDownload: ModelsDownload,
 ) : ViewModel() {
 
     private val inputFeature = ChatInputFeature()
@@ -55,7 +54,7 @@ class ChatViewModel @Inject constructor(
     private val generationFeature = ChatGenerationFeature(
         inferenceGateway = inferenceGateway,
         generateChatResponse = GenerateChatResponseUseCase(inferenceGateway),
-        getLocalModels = GetLocalModelsUseCase(repository),
+        modelsDownload = modelsDownload,
         dispatchers = dispatchers,
         modelSwitcher = modelSwitcher,
     )
@@ -105,7 +104,6 @@ class ChatViewModel @Inject constructor(
         draftPrefillFeature.onSendTriggered()
         val assistantId = historyFeature.appendUserAndPendingAssistant(messageText)
         inputFeature.clearInput()
-        // TODO: I think this could be improved? the error stays until user sent the next message, have some notification/toast?
         inferenceFeature.clearError()
 
         viewModelScope.launch(dispatchers.io) {

@@ -4,7 +4,7 @@ import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.InferenceGateway
 import com.example.infercore.domain.inference.InferenceMode
-import com.example.infercore.domain.model.LocalModel
+import com.example.infercore.domain.model.ModelInfo
 
 data class SessionPaths(
     val chat: String,
@@ -17,7 +17,8 @@ class ChatModelSwitcher(
     private val inferenceGateway: InferenceGateway,
     private val sessionPaths: SessionPaths,
 ) {
-    suspend fun snapshotAndSwitch(toolModel: LocalModel): ModelSnapshot? {
+    suspend fun snapshotAndSwitch(toolModel: ModelInfo): ModelSnapshot? {
+        val toolPath = toolModel.localPath ?: return null
         inferenceGateway.notifySwitching()
         val savedPath = inferenceGateway.activeModelPath()
         val savedBackend = inferenceGateway.activeBackend() ?: BackendType.LLAMA
@@ -26,11 +27,11 @@ class ChatModelSwitcher(
         inferenceGateway.unload()
         inferenceGateway.load(
             BackendConfig(
-                modelPath = toolModel.path,
+                modelPath = toolPath,
                 backendType = BackendType.LLAMA,
                 inferenceMode = InferenceMode.TOOL_CALLING,
                 systemSessionCachePath = sessionPaths.toolSystemCache,
-            )
+            ),
         )
         return savedPath?.let { ModelSnapshot(it, savedBackend) }
     }
@@ -43,7 +44,7 @@ class ChatModelSwitcher(
                 modelPath = snapshot.modelPath,
                 backendType = snapshot.backendType,
                 inferenceMode = InferenceMode.CHAT,
-            )
+            ),
         )
         inferenceGateway.loadSession(sessionPaths.chat)
     }

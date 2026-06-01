@@ -1,32 +1,13 @@
 package com.example.infercore.ui.model
 
-import com.example.infercore.domain.inference.BackendType
-import com.example.infercore.domain.inference.InferenceMode
-import com.example.infercore.domain.inference.InferenceState
-import com.example.infercore.domain.model.LocalModel
+import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelInfo
+import com.example.infercore.ui.model.feature.ModelSessionState
 
 data class ModelUiState(
-    val modelPath: String,
-    val backendType: BackendType,
-    val inferenceState: InferenceState,
-    val inferenceMode: InferenceMode,
-    val modelError: ModelError?,
-    val localModels: List<LocalModel>,
-    val availableModels: List<ModelInfo>,
-    val searchState: SearchState,
-    val downloadState: DownloadState
+    val session: ModelSessionState = ModelSessionState(),
+    val installedModels: List<ModelInfo> = emptyList(),
+    val searchQuery: String = "",
+    val searchState: SearchState = SearchState.Idle,
+    val downloads: Map<String, DownloadState> = emptyMap(),
 )
-
-sealed interface SearchState {
-    data object Idle : SearchState
-    data object Loading : SearchState
-    data class Failed(val message: String) : SearchState
-}
-
-sealed interface DownloadState {
-    data object Idle : DownloadState
-    data class InProgress(val downloadId: Long) : DownloadState
-    data class Failed(val message: String) : DownloadState
-    data class Completed(val filePath: String) : DownloadState
-}
