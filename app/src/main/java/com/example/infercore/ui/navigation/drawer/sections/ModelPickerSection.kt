@@ -9,16 +9,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.infercore.domain.inference.InferenceState
-import com.example.infercore.domain.model.LocalModel
+import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.ui.model.LocalModelPicker
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun ModelPickerSection(
-    label: String, localModels: List<LocalModel>,
+    label: String, installedModels: List<ModelInfo>,
     selectedModelPath: String?,
     inferenceState: InferenceState,
-    onModelSelected: (LocalModel) -> Unit,
+    onModelSelected: (ModelInfo) -> Unit,
+    onBrowseModels: () -> Unit,
 ) {
     val dimens = InferCoreTheme.dimens
     Column(
@@ -31,14 +32,15 @@ fun ModelPickerSection(
         )
         Spacer(Modifier.height(dimens.spaceSm))
         LocalModelPicker(
-            localModels = localModels,
+            installedModels = installedModels,
             selectedModelPath = selectedModelPath,
             onModelSelected = onModelSelected,
+            onBrowseModels = onBrowseModels,
         )
         if (inferenceState is InferenceState.Loading) {
             Spacer(Modifier.height(dimens.spaceXs))
             Text(
-                text = "Loading model\u2026",
+                text = "Loading model…",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             )
