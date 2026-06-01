@@ -22,9 +22,9 @@ fun ConnectedDrawer(
 
     InferCoreDrawer(
         state = DrawerUiState(
-            localModels = uiState.localModels,
-            selectedModelPath = uiState.modelPath,
-            inferenceState = uiState.inferenceState,
+            installedModels = uiState.installedModels,
+            selectedModelPath = uiState.session.modelPath,
+            inferenceState = uiState.session.inferenceState,
         ),
         onAction = { action ->
             when (action) {
@@ -33,7 +33,12 @@ fun ConnectedDrawer(
                 }
 
                 is DrawerAction.SelectModel -> {
-                    modelViewModel.selectLocalModel(action.model)
+                    modelViewModel.selectModel(action.model)
+                }
+                
+                // browse models section
+                is DrawerAction.OpenModels -> {
+                    navController.navigate(NavRoute.Models.route) { launchSingleTop = true }
                 }
 
                 is DrawerAction.OpenSettings -> {

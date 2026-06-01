@@ -22,10 +22,10 @@ fun ConnectedTopBar(
     val uiState by modelViewModel.uiState.collectAsState()
     InferCoreTopBar(
         state = TopBarUiState(
-            modelName = uiState.modelPath.takeIf { it.isNotBlank() }
-                ?.let { resolveModelName(uiState.localModels, it) },
-            inferenceState = uiState.inferenceState,
-            inferenceMode = uiState.inferenceMode,
+            modelName = uiState.session.modelPath.takeIf { it.isNotBlank() }
+                ?.let { resolveModelName(uiState.installedModels, it) },
+            inferenceState = uiState.session.inferenceState,
+            inferenceMode = uiState.session.inferenceMode,
         ),
         onAction = { action ->
             when (action) {
