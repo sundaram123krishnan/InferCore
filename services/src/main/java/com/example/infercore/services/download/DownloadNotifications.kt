@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.example.infercore.domain.model.DownloadState
+import com.example.infercore.domain.model.displayFileName
 import com.example.infercore.domain.util.progressPercent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
@@ -85,7 +86,7 @@ class DownloadNotifications @Inject constructor(
         val speed = if (item.mbps > 0.01) " · %.1f MB/s".format(item.mbps) else ""
         val text = if (indeterminate) "Starting…" else "$percent%$speed"
         return NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setContentTitle(id.substringAfterLast('/'))
+            .setContentTitle(item.source.displayFileName)
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
