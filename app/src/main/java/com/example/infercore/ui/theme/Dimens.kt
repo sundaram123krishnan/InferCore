@@ -31,9 +31,16 @@ data class InferCoreDimens(
     val iconSizeSm: Dp = 16.dp,
     val iconSizeMd: Dp = 20.dp,
     val iconSizeLg: Dp = 24.dp,
+    val iconSizeXl: Dp = 32.dp,
+    val iconSizeXxl: Dp = 48.dp,
     val actionButtonSize: Dp = 44.dp,
     val statusDotSize: Dp = 8.dp,
     val minTouchTarget: Dp = 48.dp,
+    val avatarSize: Dp = 40.dp,
+
+    val progressRingSize: Dp = 40.dp,
+    val progressIndicatorSize: Dp = 22.dp,
+    val progressIndicatorStroke: Dp = 2.dp,
 
     val borderThin: Dp = 1.dp,
     val borderMedium: Dp = 1.5.dp,
