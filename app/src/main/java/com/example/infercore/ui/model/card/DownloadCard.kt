@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelSource
+import com.example.infercore.domain.model.displayFileName
 import com.example.infercore.ui.components.BadgeChip
 import com.example.infercore.ui.components.BadgeVariant
 import com.example.infercore.ui.components.ProviderAvatar
@@ -42,7 +43,7 @@ fun DownloadCard(
     val dimens = InferCoreTheme.dimens
     val scheme = MaterialTheme.colorScheme
     val info = (state.source as? ModelSource.Url.HuggingFace)?.info
-    val name = info?.fileName ?: state.id.substringAfterLast('/')
+    val name = state.source.displayFileName
 
     val accent = when (state) {
         is DownloadState.Starting, is DownloadState.Downloading -> scheme.primary
