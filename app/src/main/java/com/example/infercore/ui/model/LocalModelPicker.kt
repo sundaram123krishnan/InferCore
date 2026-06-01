@@ -146,7 +146,7 @@ fun LocalModelPicker(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            properties = PopupProperties(usePlatformDefaultWidth = true),
+            properties = PopupProperties(focusable = true, usePlatformDefaultWidth = true),
         ) {
             chatModels.forEach { model ->
                 val isSelected = model.localPath == selectedModelPath
