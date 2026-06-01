@@ -13,8 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.example.infercore.domain.model.DownloadState
+import com.example.infercore.ui.theme.InferCoreTheme
 import com.example.infercore.ui.util.aggregateProgress
 import com.example.infercore.ui.util.formatPercent
 
@@ -40,7 +40,7 @@ fun DownloadStrip(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(InferCoreTheme.dimens.spaceXxl)
                 .clickable(onClick = onClick),
         ) {
             if (active.isNotEmpty()) {

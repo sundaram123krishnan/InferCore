@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,7 +57,7 @@ fun SwipeToDismissCard(
                     .fillMaxSize()
                     .clip(InferCoreTheme.shapes.card)
                     .background(bgColor)
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = InferCoreTheme.dimens.spaceXl),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
