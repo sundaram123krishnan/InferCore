@@ -35,7 +35,7 @@ import com.example.infercore.ui.theme.InferCoreTheme
 fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState) {
     val modelViewModel: ModelViewModel = hiltViewModel()
     val modelUiState by modelViewModel.uiState.collectAsState()
-    val isToolMode = modelUiState.inferenceMode == InferenceMode.TOOL_CALLING
+    val isToolMode = modelUiState.session.inferenceMode == InferenceMode.TOOL_CALLING
 
     val contentState: AppContentState = if (modelUiState.installedModels.isEmpty()) {
         AppContentState.NoModel

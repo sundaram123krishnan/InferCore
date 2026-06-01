@@ -58,10 +58,11 @@ fun InferCoreDrawer(
 
                 DrawerComponent.ModelPicker -> ModelPickerSection(
                     label = section.label,
-                    localModels = state.localModels,
+                    installedModels = state.installedModels,
                     selectedModelPath = state.selectedModelPath,
                     inferenceState = state.inferenceState,
                     onModelSelected = { model -> onAction(DrawerAction.SelectModel(model)) },
+                    onBrowseModels = { onAction(DrawerAction.OpenModels) },
                 )
 
                 DrawerComponent.ChatHistory -> ChatHistorySection(
