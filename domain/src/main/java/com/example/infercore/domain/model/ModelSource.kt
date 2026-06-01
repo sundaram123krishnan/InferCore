@@ -28,7 +28,13 @@ sealed interface ModelSource {
         }
     }
 
-    data class LocalFile(val uriString: String) : ModelSource {
+    data class LocalFile(val uriString: String, val fileName: String? = null,) : ModelSource {
         override val id: String get() = "local:$uriString"
     }
 }
+
+val ModelSource.displayFileName: String
+    get() = when (this) {
+        is ModelSource.Url -> fileName
+        is ModelSource.LocalFile -> fileName ?: uriString.substringAfterLast('/')
+    }
