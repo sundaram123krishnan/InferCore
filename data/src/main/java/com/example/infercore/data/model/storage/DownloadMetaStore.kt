@@ -75,17 +75,17 @@ internal sealed interface SourceDto {
     data class External(val url: String) : SourceDto
 
     @Serializable
-    data class Local(val uri: String) : SourceDto
+    data class Local(val uri: String, val fileName: String? = null) : SourceDto
 }
 
 internal fun ModelSource.toDto(): SourceDto = when (this) {
     is ModelSource.Url.HuggingFace -> SourceDto.HuggingFace(info.toDto())
     is ModelSource.Url.External -> SourceDto.External(url)
-    is ModelSource.LocalFile -> SourceDto.Local(uriString)
+    is ModelSource.LocalFile -> SourceDto.Local(uriString, fileName)
 }
 
 internal fun SourceDto.toDomain(): ModelSource? = when (this) {
     is SourceDto.HuggingFace -> ModelSource.Url.HuggingFace(info.toDomain())
     is SourceDto.External -> ModelSource.Url.External(url)
-    is SourceDto.Local -> ModelSource.LocalFile(uri)
+    is SourceDto.Local -> ModelSource.LocalFile(uri, fileName)
 }

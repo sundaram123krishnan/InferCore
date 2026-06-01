@@ -3,8 +3,10 @@ package com.example.infercore.data.model
 import android.content.Context
 import com.example.infercore.data.model.storage.DownloadMetaStore
 import com.example.infercore.data.model.storage.DownloadStatus
+import androidx.core.net.toUri
 import com.example.infercore.data.model.transport.HttpDownloader
 import com.example.infercore.data.model.transport.LocalFileImporter
+import com.example.infercore.data.model.transport.resolveDisplayName
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelCatalogApi
 import com.example.infercore.domain.model.ModelInfo
@@ -63,6 +65,7 @@ internal class ModelsDownloadImpl @Inject constructor(
         val storedName = storage.storedName(id)
 
         activeJobs[id] = scope.launch {
+            val source = source.withResolvedName()
             metaStore.save(id, source, DownloadStatus.ACTIVE)
             _activeDownloads.update { it + (id to DownloadState.Starting(id, source)) }
             notifications.showItem(id, indeterminateItem(id, source))
@@ -172,4 +175,11 @@ internal class ModelsDownloadImpl @Inject constructor(
 
     private fun indeterminateItem(id: String, source: ModelSource) =
         DownloadState.Downloading(id, source, bytesDone = 0L, totalBytes = 0L, mbps = 0.0)
+
+    private fun ModelSource.withResolvedName(): ModelSource =
+        if (this is ModelSource.LocalFile && fileName == null) {
+            copy(fileName = context.contentResolver.resolveDisplayName(uriString.toUri()))
+        } else {
+            this
+        }
 }
