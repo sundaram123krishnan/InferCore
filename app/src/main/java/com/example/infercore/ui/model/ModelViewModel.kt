@@ -4,115 +4,117 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
-import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.InferenceGateway
-import com.example.infercore.domain.inference.InferenceMode
-import com.example.infercore.domain.inference.InferenceState
-import com.example.infercore.domain.model.LocalModel
-import com.example.infercore.domain.model.ModelDownloadRequest
-import com.example.infercore.domain.model.ModelQuery
-import com.example.infercore.domain.model.ModelRepository
-import com.example.infercore.domain.usecase.model.DownloadModelUseCase
-import com.example.infercore.domain.usecase.model.GetLocalModelsUseCase
+import com.example.infercore.domain.model.ModelInfo
+import com.example.infercore.domain.model.ModelSource
+import com.example.infercore.domain.model.ModelsDownload
 import com.example.infercore.domain.usecase.model.LoadModelUseCase
 import com.example.infercore.domain.usecase.model.ObserveInferenceStateUseCase
-import com.example.infercore.domain.usecase.model.SearchModelsUseCase
-import com.example.infercore.ui.model.feature.ModelDownloadFeature
-import com.example.infercore.ui.model.feature.ModelSearchFeature
 import com.example.infercore.ui.model.feature.ModelSessionFeature
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import javax.inject.Named
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ModelViewModel @Inject constructor(
     private val inferenceGateway: InferenceGateway,
-    private val repository: ModelRepository,
+    private val modelsDownload: ModelsDownload,
     private val dispatchers: DispatcherProvider,
-    @param:Named("ModelLogger") private val logger: Logger
+    @param:Named("ModelLogger") private val logger: Logger,
 ) : ViewModel() {
 
     private val sessionFeature = ModelSessionFeature(
         observeInferenceState = ObserveInferenceStateUseCase(inferenceGateway),
-        getLocalModels = GetLocalModelsUseCase(repository),
         loadModel = LoadModelUseCase(inferenceGateway),
         dispatchers = dispatchers,
-        logger = logger
+        logger = logger,
     )
-    private val searchFeature = ModelSearchFeature(
-        searchModels = SearchModelsUseCase(repository),
-        dispatchers = dispatchers
-    )
-    private val downloadFeature = ModelDownloadFeature(
-        downloadModel = DownloadModelUseCase(repository),
-        dispatchers = dispatchers
-    )
+
+    private val query = MutableStateFlow("")
+
+    private val searchState: StateFlow<SearchState> = query
+        .debounce(300L)
+        .flatMapLatest { q ->
+            if (q.isBlank()) {
+                flowOf(SearchState.Idle)
+            } else {
+                modelsDownload.searchModels(q)
+                    .map<List<ModelInfo>, SearchState> { SearchState.Loaded(Result.success(it)) }
+                    .onStart { emit(SearchState.Loading) }
+                    .catch { emit(SearchState.Loaded(Result.failure(it))) }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SearchState.Idle)
 
     val uiState: StateFlow<ModelUiState> = combine(
         sessionFeature.state,
-        searchFeature.state,
-        downloadFeature.state
-    ) { session, search, download ->
+        modelsDownload.installedModels,
+        modelsDownload.activeDownloads,
+        query,
+        searchState,
+    ) { session, installed, downloads, q, search ->
         ModelUiState(
-            modelPath = session.modelPath,
-            backendType = session.backendType,
-            inferenceState = session.inferenceState,
-            inferenceMode = session.inferenceMode,
-            modelError = session.modelError,
-            localModels = session.localModels,
-            availableModels = search.availableModels,
-            searchState = search.searchState,
-            downloadState = download.downloadState
+            session = session,
+            installedModels = installed,
+            searchQuery = q,
+            searchState = search,
+            downloads = downloads,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = ModelUiState(
-            modelPath = "",
-            backendType = BackendType.LLAMA,
-            inferenceState = InferenceState.Idle,
-            inferenceMode = InferenceMode.CHAT,
-            modelError = null,
-            localModels = emptyList(),
-            availableModels = emptyList(),
-            searchState = SearchState.Idle,
-            downloadState = DownloadState.Idle
-        )
-    )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ModelUiState())
 
     init {
         sessionFeature.bind(viewModelScope)
     }
 
-    fun updateModelPath(path: String) {
-        sessionFeature.updateModelPath(path)
+    fun setQuery(value: String) {
+        query.value = value
     }
 
-    fun selectLocalModel(model: LocalModel) {
-        sessionFeature.selectLocalModel(model, viewModelScope)
+    fun clearSearch() {
+        query.value = ""
     }
 
-    fun refreshLocalModels() {
-        sessionFeature.refreshLocalModels(viewModelScope)
+    fun selectModel(model: ModelInfo) {
+        sessionFeature.selectModel(model, viewModelScope)
     }
 
-    fun updateBackendType(backendType: BackendType) {
-        sessionFeature.updateBackendType(backendType)
+    fun startAcquire(source: ModelSource) {
+        modelsDownload.acquire(source)
     }
 
-    fun loadModel() {
-        sessionFeature.loadModel(viewModelScope)
+    fun cancelDownload(id: String) {
+        modelsDownload.cancelDownload(id)
     }
 
-    fun searchModels(query: ModelQuery) {
-        searchFeature.searchModels(query, viewModelScope)
+    fun resumeDownload(id: String) {
+        modelsDownload.resumeDownload(id)
     }
 
-    fun downloadModel(request: ModelDownloadRequest) {
-        downloadFeature.downloadModel(request, viewModelScope)
+    fun dismissDownload(id: String) {
+        modelsDownload.dismissDownload(id)
+    }
+
+    fun deleteModel(model: ModelInfo) {
+        viewModelScope.launch(dispatchers.io) {
+            val isLoaded = uiState.value.session.modelPath == model.localPath && !model.localPath.isNullOrBlank()
+            if (isLoaded) inferenceGateway.unload()
+            modelsDownload.delete(model)
+        }
     }
 }
