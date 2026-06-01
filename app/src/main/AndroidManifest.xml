@@ -3,7 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"
+        tools:ignore="ForegroundServicesPolicy" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -28,7 +29,7 @@
         </activity>
 
         <service
-            android:name="com.example.infercore.services.DownloadService"
+            android:name="com.example.infercore.services.download.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>
