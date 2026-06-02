@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.22.1)
 
 project("infercore")
 
-set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_C_STANDARD 11)
 
 set(GGML_NNAPI ON CACHE BOOL "Enable NNAPI" FORCE)
@@ -43,6 +42,8 @@ add_library(infercore SHARED
         core/jni/engine_registry.cpp
         core/jni/jni_callbacks.cpp
 )
+
+target_compile_features(infercore PRIVATE cxx_std_26)
 
 target_include_directories(infercore PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
