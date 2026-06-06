@@ -29,6 +29,8 @@ class chat_templates {
 
     std::string format(const chat_format_options& opts) const;
 
+    common_chat_params apply(const chat_format_options& opts) const;
+
     std::string format_system_prompt(const std::string& content, const std::string& role = "system") const;
 
     // This is essentially to stop tokenizing the system prompt again and again in each turn
