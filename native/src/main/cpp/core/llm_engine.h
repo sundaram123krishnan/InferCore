@@ -10,6 +10,7 @@
 #include "model_family.h"
 #include "sampling.h"
 #include "threadpools.h"
+#include "tools.h"
 
 #include <atomic>
 #include <functional>
@@ -42,7 +43,9 @@ class llm_engine {
 
     backend_status load_model();
 
-    backend_status chat(const std::string& input, std::function<void(const std::string&)> callback);
+    backend_status chat(const std::string& input,
+                        std::function<void(const std::string&)> on_token,
+                        std::function<void(const tool_call_native&)> on_tool_call = nullptr);
 
     backend_status prefill_draft(const std::string& input);
 
@@ -72,6 +75,7 @@ class llm_engine {
     llama_context_ptr ctx_;
     common_sampler_ptr sampler_;
     chat_templates chat_templates_;
+    tool_session tools_;
     thread_pools_mgr thread_pools_;
     kv_cache kv_;
 

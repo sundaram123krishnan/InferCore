@@ -208,7 +208,9 @@ std::vector<llama_token> llm_engine::tokenize(const std::string& text, const boo
     return tokens;
 }
 
-backend_status llm_engine::chat(const std::string& input, std::function<void(const std::string&)> callback) {
+backend_status llm_engine::chat(const std::string& input,
+                                std::function<void(const std::string&)> on_token,
+                                std::function<void(const tool_call_native&)> on_tool_call) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
@@ -243,6 +245,8 @@ backend_status llm_engine::chat(const std::string& input, std::function<void(con
     // No partial KV rollback for hybrid models and disable draft prefilling as well, as if
     const bool commit_on_exit = !(family_ && family_->supports_kv_rollback);
 
+    std::string accumulated;
+
     for (int i = 0; i < budget; ++i) {
         if (state_.load() == engine_state::CANCELLED) {
             if (commit_on_exit)
@@ -259,8 +263,9 @@ backend_status llm_engine::chat(const std::string& input, std::function<void(con
         }
 
         const std::string piece = common_token_to_piece(ctx_.get(), tok, true);
-        if (callback) {
-            callback(piece);
+        accumulated += piece;
+        if (on_token && !tools_.active()) {
+            on_token(piece);
         }
 
         if (auto s = kv_.append({tok}, true); s != backend_status::OK) {
@@ -273,6 +278,22 @@ backend_status llm_engine::chat(const std::string& input, std::function<void(con
     }
 
     txn->commit();
+    // TODO: Not sure if this is the best way to do it
+    if (tools_.active()) {
+        const auto calls = tools_.parse(accumulated);
+        if (calls.empty()) {
+            if (on_token) {
+                on_token(accumulated);
+            }
+        } else {
+            for (const auto& c : calls) {
+                if (on_tool_call) {
+                    on_tool_call(c);
+                }
+            }
+        }
+    }
+
     state_.store(engine_state::READY);
     return backend_status::OK;
 }
@@ -284,7 +305,9 @@ backend_status llm_engine::prefill_system_prompt_locked() {
 
     thread_pools_.attach_prefill(ctx_.get());
 
-    const std::string formatted = chat_templates_.format_system_prompt(cfg_.ctx_config.system_prompt, "system");
+    const std::string formatted = !cfg_.ctx_config.tools_json.empty()
+        ? tools_.configure(chat_templates_, cfg_.ctx_config.system_prompt, cfg_.ctx_config.tools_json)
+        : chat_templates_.format_system_prompt(cfg_.ctx_config.system_prompt, "system");
 
     if (formatted.empty()) {
         thread_pools_.attach_generation(ctx_.get());
