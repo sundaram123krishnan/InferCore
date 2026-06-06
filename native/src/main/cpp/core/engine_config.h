@@ -32,6 +32,7 @@ struct llm_ctx_config {
     int max_gen_tokens;
     llama_flash_attn_type flash_type;
     std::string system_prompt;
+    std::string tools_json;
     std::string system_session_cache_path;
     bool enable_draft_prefill;
 };

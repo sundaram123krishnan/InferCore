@@ -32,7 +32,7 @@ engine_config default_engine_config(std::string_view model_path, bool tool_calli
     cfg.model_config.use_mlock = false;
     cfg.model_config.check_tensors = false;
 
-    cfg.ctx_config.n_ctx = 512;
+    cfg.ctx_config.n_ctx = tool_calling ? 2096 : 512; // TODO: Decide it later
     cfg.ctx_config.batch_size = 256;
     cfg.ctx_config.ubatch_size = 256;
     // TODO: auto-detect performance cores and pin the thread pool to them.
