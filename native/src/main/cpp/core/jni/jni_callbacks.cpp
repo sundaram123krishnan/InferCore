@@ -123,4 +123,43 @@ std::function<void(const std::string&)> make_token_callback(JNIEnv* env, jobject
     };
 }
 
+std::function<void(const tool_call_native&)> make_tool_call_callback(JNIEnv* env, jobject callback) {
+    if (!env || !callback)
+        return {};
+
+    jclass cb_class = env->GetObjectClass(callback);
+    if (!cb_class) {
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        return {};
+    }
+
+    const jmethodID on_tool_call_method =
+        env->GetMethodID(cb_class, "onToolCall", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    env->DeleteLocalRef(cb_class);
+
+    if (!on_tool_call_method) {
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        return {};
+    }
+
+    return [env, callback, on_tool_call_method](const tool_call_native& call) {
+        jstring j_name = env->NewStringUTF(call.name.c_str());
+        jstring j_args = env->NewStringUTF(call.arguments_json.c_str());
+        jstring j_id = env->NewStringUTF(call.id.c_str());
+        if (j_name && j_args && j_id) {
+            env->CallVoidMethod(callback, on_tool_call_method, j_name, j_args, j_id);
+        }
+        if (j_name)
+            env->DeleteLocalRef(j_name);
+        if (j_args)
+            env->DeleteLocalRef(j_args);
+        if (j_id)
+            env->DeleteLocalRef(j_id);
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+    };
+}
+
 } // namespace jni
