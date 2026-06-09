@@ -1,27 +1,21 @@
 package com.example.infercore.ui.chat
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.InferenceGateway
 import com.example.infercore.domain.inference.InferenceState
-import com.example.infercore.domain.model.ModelsDownload
 import com.example.infercore.domain.usecase.chat.GenerateChatResponseUseCase
 import com.example.infercore.domain.usecase.chat.ObserveChatInferenceStateUseCase
 import com.example.infercore.domain.usecase.chat.PrefillDraftPromptUseCase
 import com.example.infercore.ui.chat.feature.ChatDraftPrefillFeature
 import com.example.infercore.ui.chat.feature.ChatGenerationFeature
-import com.example.infercore.ui.chat.feature.ChatModelSwitcher
-import com.example.infercore.ui.chat.feature.SessionPaths
 import com.example.infercore.ui.chat.feature.ChatHistoryFeature
 import com.example.infercore.ui.chat.feature.ChatInferenceFeature
 import com.example.infercore.ui.chat.feature.ChatInputFeature
 import com.example.infercore.ui.chat.feature.GenerationUpdate
-import com.example.infercore.ui.util.PromptRouter
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Named
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,8 +29,6 @@ class ChatViewModel @Inject constructor(
     private val inferenceGateway: InferenceGateway,
     private val dispatchers: DispatcherProvider,
     @param:Named("ChatLogger") private val logger: Logger,
-    @param:ApplicationContext private val context: Context,
-    modelsDownload: ModelsDownload,
 ) : ViewModel() {
 
     private val inputFeature = ChatInputFeature()
@@ -44,19 +36,10 @@ class ChatViewModel @Inject constructor(
     private val inferenceFeature = ChatInferenceFeature(
         observeInferenceState = ObserveChatInferenceStateUseCase(inferenceGateway),
     )
-    private val modelSwitcher = ChatModelSwitcher(
-        inferenceGateway = inferenceGateway,
-        sessionPaths = SessionPaths(
-            chat = "${context.filesDir.absolutePath}/chat_session.bin",
-            toolSystemCache = "${context.filesDir.absolutePath}/tool_system_session.bin",
-        ),
-    )
     private val generationFeature = ChatGenerationFeature(
         inferenceGateway = inferenceGateway,
         generateChatResponse = GenerateChatResponseUseCase(inferenceGateway),
-        modelsDownload = modelsDownload,
         dispatchers = dispatchers,
-        modelSwitcher = modelSwitcher,
     )
     private val draftPrefillFeature = ChatDraftPrefillFeature(
         prefillDraftPrompt = PrefillDraftPromptUseCase(inferenceGateway),
@@ -109,7 +92,6 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(dispatchers.io) {
             generationFeature.generate(
                 prompt = messageText,
-                requiredMode = PromptRouter.resolve(messageText),
                 onUpdate = makeOnUpdate(assistantId),
             )
         }

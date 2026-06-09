@@ -26,7 +26,6 @@ import com.example.infercore.ui.model.sections.ModelSearch
 import com.example.infercore.ui.model.sections.downloadsSection
 import com.example.infercore.ui.model.sections.emptyHomeSection
 import com.example.infercore.ui.model.sections.installedModelsSection
-import com.example.infercore.ui.model.sections.requiredModelSection
 import com.example.infercore.ui.model.sections.searchResultsSection
 import com.example.infercore.ui.theme.InferCoreTheme
 
@@ -83,13 +82,6 @@ fun ModelScreen(modifier: Modifier = Modifier, viewModel: ModelViewModel = hiltV
             onCancel = viewModel::cancelDownload,
             onResume = viewModel::resumeDownload,
             onDismissRequested = { dismissDownloadId = it },
-        )
-
-        requiredModelSection(
-            installedIds = installedIds,
-            downloads = uiState.downloads,
-            onDownload = { acquire(ModelSource.Url.HuggingFace(it)) },
-            onResume = viewModel::resumeDownload,
         )
 
         searchResultsSection(

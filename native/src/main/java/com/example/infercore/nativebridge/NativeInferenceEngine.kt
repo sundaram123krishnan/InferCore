@@ -1,7 +1,6 @@
 package com.example.infercore.nativebridge
 
 import com.example.infercore.domain.inference.BackendType
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.nativebridge.status.NativeStatus
 
 interface NativeInferenceEngine {
@@ -11,14 +10,15 @@ interface NativeInferenceEngine {
 
     interface GenerateCallback {
         fun onToken(token: String)
+        fun onToolCall(name: String, argumentsJson: String, id: String)
     }
 
     fun loadBackend(
         path: String,
         backendType: BackendType,
-        inferenceMode: InferenceMode,
         enableDraftPrefill: Boolean = true,
         systemSessionCachePath: String? = null,
+        toolsJson: String? = null,
         callback: LoadStateCallback? = null
     ): NativeStatus
 

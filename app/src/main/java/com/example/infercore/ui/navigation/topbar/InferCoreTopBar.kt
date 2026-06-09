@@ -17,7 +17,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.example.infercore.ui.navigation.topbar.components.InferenceModeIndicator
 import com.example.infercore.ui.navigation.topbar.components.StatusIcon
 import com.example.infercore.ui.theme.InferCoreTheme
 
@@ -69,21 +68,13 @@ fun InferCoreTopBar(
         },
         actions = {
             items.forEach { item ->
-                when (item.component) {
-                    TopBarComponent.ModeIndicator -> {
-                        InferenceModeIndicator(inferenceMode = state.inferenceMode)
-                        Spacer(Modifier.width(dimens.spaceSm))
-                    }
-                    TopBarComponent.ActionButton -> {
-                        IconButton(onClick = { item.action?.let(onAction) }) {
-                            item.icon?.let {
-                                Icon(
-                                    imageVector = it,
-                                    contentDescription = item.contentDescription,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                IconButton(onClick = { item.action?.let(onAction) }) {
+                    item.icon?.let {
+                        Icon(
+                            imageVector = it,
+                            contentDescription = item.contentDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

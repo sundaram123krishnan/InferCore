@@ -4,7 +4,6 @@ import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.ModelInfo
@@ -20,11 +19,17 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// TEMP: demo tool schemas attached to every model so tool calling can be exercised in-place.
+// To be replaced by ToolRegistry.openAiToolsJson() in Phase 4.
+private val DEMO_TOOLS_JSON = """
+    [{"type":"function","function":{"name":"get_current_time","description":"Get the current time in a given timezone","parameters":{"type":"object","properties":{"timezone":{"type":"string","description":"IANA timezone, e.g. America/New_York"}},"required":["timezone"]}}},
+     {"type":"function","function":{"name":"calculator","description":"Evaluate a basic arithmetic expression","parameters":{"type":"object","properties":{"expression":{"type":"string","description":"e.g. 13 * 7"}},"required":["expression"]}}}]
+""".trimIndent()
+
 data class ModelSessionState(
     val modelPath: String = "",
     val backendType: BackendType = BackendType.LLAMA,
     val inferenceState: InferenceState = InferenceState.Idle,
-    val inferenceMode: InferenceMode = InferenceMode.CHAT,
     val modelError: ModelError? = null,
 )
 
@@ -45,18 +50,10 @@ class ModelSessionFeature(
         scope.launch {
             observeInferenceState().collectLatest { inferenceState ->
                 _state.update { current ->
-                    val updatedMode = when (inferenceState) {
-                        is InferenceState.Ready -> inferenceState.inferenceMode
-                        is InferenceState.Switching -> (inferenceState.phase as? InferenceState.Ready)?.inferenceMode
-                            ?: current.inferenceMode
-
-                        else -> current.inferenceMode
-                    }
                     val clearedPath =
                         if (inferenceState is InferenceState.Idle) "" else current.modelPath
                     current.copy(
                         inferenceState = inferenceState,
-                        inferenceMode = updatedMode,
                         modelPath = clearedPath
                     )
                 }
@@ -79,15 +76,13 @@ class ModelSessionFeature(
         if (current.inferenceState is InferenceState.Loading || current.inferenceState is InferenceState.Switching) return
 
         scope.launch(dispatchers.io) {
-            val inferenceMode = ModelClassifier.resolveInferenceMode(model.fileName)
             val enableDraftPrefill = !ModelClassifier.shouldDisableDraftPrefill(model.fileName)
-            _state.update { it.copy(inferenceMode = inferenceMode) }
             val result = loadModel(
                 BackendConfig(
                     modelPath = model.localPath!!,
                     backendType = current.backendType,
-                    inferenceMode = inferenceMode,
                     enableDraftPrefill = enableDraftPrefill,
+                    toolsJson = DEMO_TOOLS_JSON,
                 ),
             )
             if (result is InferenceResult.Failure) {

@@ -5,7 +5,6 @@ import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.GenerationEvent
 import com.example.infercore.domain.inference.InferenceGateway
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.nativebridge.status.NativeEngineState
@@ -50,20 +49,17 @@ class NativeInferenceGateway(
 
     private var phase: Phase = Phase.VACANT
     private var activeBackendType: BackendType? = null
-    private var activeMode: InferenceMode? = null
     private var activeModelPathValue: String? = null
 
     private fun setVacant() {
         phase = Phase.VACANT
         activeBackendType = null
-        activeMode = null
         activeModelPathValue = null
     }
 
-    private fun setPhase(p: Phase, backend: BackendType, mode: InferenceMode) {
+    private fun setPhase(p: Phase, backend: BackendType) {
         phase = p
         activeBackendType = backend
-        activeMode = mode
     }
 
 
@@ -78,10 +74,7 @@ class NativeInferenceGateway(
         return when (phase) {
             Phase.VACANT -> InferenceState.Idle
             Phase.LOADING -> InferenceState.Loading
-            Phase.PREFILLING, Phase.READY -> if (backend != null) InferenceState.Ready(
-                backend,
-                activeMode ?: InferenceMode.CHAT
-            ) else InferenceState.Idle
+            Phase.PREFILLING, Phase.READY -> if (backend != null) InferenceState.Ready(backend) else InferenceState.Idle
         }
     }
 
@@ -96,7 +89,7 @@ class NativeInferenceGateway(
         }
 
         stateMutex.withLock {
-            setPhase(Phase.LOADING, config.backendType, config.inferenceMode)
+            setPhase(Phase.LOADING, config.backendType)
             activeModelPathValue = config.modelPath
             _state.value = wrapState(InferenceState.Loading)
         }
@@ -110,7 +103,6 @@ class NativeInferenceGateway(
             callbackScope.launch {
                 handleLoadStateUpdate(
                     config.backendType,
-                    config.inferenceMode,
                     engineState,
                     nativeStatus,
                     completion
@@ -122,9 +114,9 @@ class NativeInferenceGateway(
             engine.loadBackend(
                 path = config.modelPath,
                 backendType = config.backendType,
-                inferenceMode = config.inferenceMode,
                 enableDraftPrefill = config.enableDraftPrefill,
                 systemSessionCachePath = config.systemSessionCachePath,
+                toolsJson = config.toolsJson,
                 callback = callback
             )
         }
@@ -216,6 +208,17 @@ class NativeInferenceGateway(
                         logger.e("Token channel closed before token delivery completed")
                     }
                 }
+
+                override fun onToolCall(name: String, argumentsJson: String, id: String) {
+                    trySend(
+                        GenerationEvent.ToolCallStarted(
+                            toolName = name,
+                            parameters = emptyMap(),
+                            argumentsJson = argumentsJson,
+                            id = id,
+                        )
+                    )
+                }
             }
 
             val status: NativeStatus = withContext(dispatcher) {
@@ -288,8 +291,6 @@ class NativeInferenceGateway(
 
     override fun activeBackend(): BackendType? = activeBackendType
 
-    override fun activeInferenceMode(): InferenceMode? = activeMode
-
     override fun activeModelPath(): String? = activeModelPathValue
 
     override suspend fun saveSession(path: String): InferenceResult<Unit> {
@@ -315,7 +316,7 @@ class NativeInferenceGateway(
     }
 
     private suspend fun handleLoadStateUpdate(
-        backendType: BackendType, mode: InferenceMode,
+        backendType: BackendType,
         engineState: NativeEngineState,
         status: NativeStatus,
         completion: CompletableDeferred<InferenceResult<Unit>>
@@ -335,7 +336,7 @@ class NativeInferenceGateway(
 
             NativeEngineState.LOADING -> {
                 stateMutex.withLock {
-                    setPhase(Phase.LOADING, backendType, mode)
+                    setPhase(Phase.LOADING, backendType)
                     if (_state.value !is InferenceState.Generating) {
                         _state.value = wrapState(InferenceState.Loading)
                     }
@@ -344,12 +345,9 @@ class NativeInferenceGateway(
 
             NativeEngineState.PREFILLING -> {
                 stateMutex.withLock {
-                    setPhase(Phase.PREFILLING, backendType, mode)
+                    setPhase(Phase.PREFILLING, backendType)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = wrapState(
-                            InferenceState.Ready(backendType, mode),
-                            keepSwitching = _state.value is InferenceState.Switching && mode == InferenceMode.TOOL_CALLING
-                        )
+                        _state.value = wrapState(InferenceState.Ready(backendType), keepSwitching = false)
                     }
                 }
                 if (!completion.isCompleted) {
@@ -359,12 +357,9 @@ class NativeInferenceGateway(
 
             NativeEngineState.READY -> {
                 stateMutex.withLock {
-                    setPhase(Phase.READY, backendType, mode)
+                    setPhase(Phase.READY, backendType)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = wrapState(
-                            InferenceState.Ready(backendType, mode),
-                            keepSwitching = _state.value is InferenceState.Switching && mode == InferenceMode.TOOL_CALLING
-                        )
+                        _state.value = wrapState(InferenceState.Ready(backendType), keepSwitching = false)
                     }
                 }
                 if (!completion.isCompleted) {

@@ -293,13 +293,11 @@ object InferCoreTheme {
 
 @Composable
 fun InferCoreSurface(
-    isToolMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val base = MaterialTheme.colorScheme.background
-    val colors = InferCoreTheme.colors
-    val overlayColor = if (isToolMode) colors.toolCallAccent else MaterialTheme.colorScheme.primary
-    val overlayAlpha = if (isToolMode) 0.15f else 0.06f
+    val overlayColor = MaterialTheme.colorScheme.primary
+    val overlayAlpha = 0.06f
     val animatedOverlay = androidx.compose.animation.animateColorAsState(
         targetValue = overlayColor,
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 400),

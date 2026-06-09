@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.example.infercore.domain.inference.InferenceMode
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -35,7 +34,6 @@ import com.example.infercore.ui.theme.InferCoreTheme
 fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState) {
     val modelViewModel: ModelViewModel = hiltViewModel()
     val modelUiState by modelViewModel.uiState.collectAsState()
-    val isToolMode = modelUiState.session.inferenceMode == InferenceMode.TOOL_CALLING
 
     val contentState: AppContentState = if (modelUiState.installedModels.isEmpty()) {
         AppContentState.NoModel
@@ -53,7 +51,7 @@ fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState
             )
         },
     ) {
-        InferCoreSurface(isToolMode = isToolMode) {
+        InferCoreSurface {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,

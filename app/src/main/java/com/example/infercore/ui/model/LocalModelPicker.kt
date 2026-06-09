@@ -35,12 +35,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.PopupProperties
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.ui.components.BadgeChip
 import com.example.infercore.ui.components.ProviderAvatar
 import com.example.infercore.ui.theme.InferCoreTheme
-import com.example.infercore.ui.util.ModelClassifier
 import com.example.infercore.ui.util.shortName
 
 @Composable
@@ -52,16 +50,12 @@ fun LocalModelPicker(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    val chatModels = installedModels.filter {
-        ModelClassifier.resolveInferenceMode(it.fileName) != InferenceMode.TOOL_CALLING
-    }
-
     val dimens = InferCoreTheme.dimens
     val shapes = InferCoreTheme.shapes
     val scheme = MaterialTheme.colorScheme
 
-    val selected = chatModels.firstOrNull { it.localPath == selectedModelPath }
-    val isEmpty = chatModels.isEmpty()
+    val selected = installedModels.firstOrNull { it.localPath == selectedModelPath }
+    val isEmpty = installedModels.isEmpty()
     val isAddState = isEmpty && onBrowseModels != null
 
     val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
@@ -148,7 +142,7 @@ fun LocalModelPicker(
             onDismissRequest = { expanded = false },
             properties = PopupProperties(focusable = true, usePlatformDefaultWidth = true),
         ) {
-            chatModels.forEach { model ->
+            installedModels.forEach { model ->
                 val isSelected = model.localPath == selectedModelPath
                 DropdownMenuItem(
                     leadingIcon = {

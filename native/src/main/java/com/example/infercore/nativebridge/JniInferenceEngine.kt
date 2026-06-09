@@ -1,7 +1,6 @@
 package com.example.infercore.nativebridge
 
 import com.example.infercore.domain.inference.BackendType
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.nativebridge.NativeInferenceEngine.GenerateCallback
 import com.example.infercore.nativebridge.NativeInferenceEngine.LoadStateCallback
 import com.example.infercore.nativebridge.status.NativeStatus
@@ -16,15 +15,14 @@ class JniInferenceEngine : NativeInferenceEngine {
     override fun loadBackend(
         path: String,
         backendType: BackendType,
-        inferenceMode: InferenceMode,
         enableDraftPrefill: Boolean,
         systemSessionCachePath: String?,
+        toolsJson: String?,
         callback: LoadStateCallback?
     ): NativeStatus {
-        val isToolCalling = inferenceMode == InferenceMode.TOOL_CALLING
         val statusCode = loadBackendNative(
-            path, backendType.id, isToolCalling, enableDraftPrefill,
-            systemSessionCachePath ?: "", callback
+            path, backendType.id, enableDraftPrefill,
+            systemSessionCachePath ?: "", toolsJson ?: "", callback
         )
         return NativeStatus.fromCode(statusCode)
     }
@@ -58,9 +56,9 @@ class JniInferenceEngine : NativeInferenceEngine {
     private external fun loadBackendNative(
         path: String,
         backendId: Int,
-        toolCallingMode: Boolean,
         enableDraftPrefill: Boolean,
         systemSessionCachePath: String,
+        toolsJson: String,
         callback: LoadStateCallback?
     ): Int
 

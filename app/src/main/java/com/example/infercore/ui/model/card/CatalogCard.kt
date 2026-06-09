@@ -36,37 +36,20 @@ fun CatalogCard(
     info: ModelInfo, status: CatalogStatus, onDownload: () -> Unit,
     onResume: () -> Unit,
     modifier: Modifier = Modifier,
-    variant: CatalogVariant = CatalogVariant.Standard,
 ) {
     val dimens = InferCoreTheme.dimens
     val scheme = MaterialTheme.colorScheme
     val parsed = remember(info.id) { ParsedModelId.from(info.id) }
 
-    val variantAccent: Color? = when (variant) {
-        CatalogVariant.Standard -> null
-        CatalogVariant.ToolCall -> scheme.tertiary
-    }
-    val showProvider = when (variant) {
-        CatalogVariant.Standard -> true
-        CatalogVariant.ToolCall -> false
-    }
-    val statusAccent: Color? = when (status) {
+    val accent: Color? = when (status) {
         CatalogStatus.Starting, is CatalogStatus.Downloading -> scheme.primary
         is CatalogStatus.Failed -> scheme.error
         CatalogStatus.Available, CatalogStatus.Installed, CatalogStatus.Paused -> null
     }
-    val accent = variantAccent ?: statusAccent
-    val emphasized = variantAccent != null
 
     val border = BorderStroke(
-        if (emphasized) dimens.borderMedium else dimens.borderThin,
-        (accent ?: scheme.outlineVariant).copy(
-            alpha = when {
-                emphasized -> 0.8f
-                accent != null -> 0.6f
-                else -> 0.4f
-            },
-        ),
+        dimens.borderThin,
+        (accent ?: scheme.outlineVariant).copy(alpha = if (accent != null) 0.6f else 0.4f),
     )
     val container = scheme.surfaceContainerLow
 
@@ -89,7 +72,7 @@ fun CatalogCard(
             )
         },
     ) {
-        if (showProvider && parsed.provider.isNotBlank()) {
+        if (parsed.provider.isNotBlank()) {
             Text(
                 parsed.provider.uppercase(),
                 style = MaterialTheme.typography.labelSmall,

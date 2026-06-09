@@ -25,7 +25,6 @@ fun ConnectedTopBar(
             modelName = uiState.session.modelPath.takeIf { it.isNotBlank() }
                 ?.let { resolveModelName(uiState.installedModels, it) },
             inferenceState = uiState.session.inferenceState,
-            inferenceMode = uiState.session.inferenceMode,
         ),
         onAction = { action ->
             when (action) {

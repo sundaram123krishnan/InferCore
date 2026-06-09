@@ -19,8 +19,6 @@ interface InferenceGateway {
 
     fun activeBackend(): BackendType?
 
-    fun activeInferenceMode(): InferenceMode?
-
     fun activeModelPath(): String?
 
     suspend fun saveSession(path: String): InferenceResult<Unit>
