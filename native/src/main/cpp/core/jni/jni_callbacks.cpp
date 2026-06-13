@@ -123,6 +123,40 @@ std::function<void(const std::string&)> make_token_callback(JNIEnv* env, jobject
     };
 }
 
+std::function<void(const std::string&)> make_reasoning_callback(JNIEnv* env, jobject callback) {
+    if (!env || !callback)
+        return {};
+
+    jclass cb_class = env->GetObjectClass(callback);
+    if (!cb_class) {
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        return {};
+    }
+
+    const jmethodID on_reasoning_method = env->GetMethodID(cb_class, "onReasoning", "(Ljava/lang/String;)V");
+    env->DeleteLocalRef(cb_class);
+
+    if (!on_reasoning_method) {
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        return {};
+    }
+
+    return [env, callback, on_reasoning_method](const std::string& text) {
+        jstring j_text = env->NewStringUTF(text.c_str());
+        if (!j_text) {
+            if (env->ExceptionCheck())
+                env->ExceptionClear();
+            return;
+        }
+        env->CallVoidMethod(callback, on_reasoning_method, j_text);
+        env->DeleteLocalRef(j_text);
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+    };
+}
+
 std::function<void(const tool_call_native&)> make_tool_call_callback(JNIEnv* env, jobject callback) {
     if (!env || !callback)
         return {};

@@ -37,6 +37,8 @@ class load_state_notifier {
 
 std::function<void(const std::string&)> make_token_callback(JNIEnv* env, jobject callback);
 
+std::function<void(const std::string&)> make_reasoning_callback(JNIEnv* env, jobject callback);
+
 std::function<void(const tool_call_native&)> make_tool_call_callback(JNIEnv* env, jobject callback);
 
 } // namespace jni
