@@ -6,20 +6,12 @@ namespace {
 inline const model_family qwen35_family{
     .architecture = "qwen35",
     .chat_template_override = kQwen35ChatTemplate,
-    .extra_stop_literals = {},
     .supports_kv_rollback = false,
 };
 
 inline const model_family gemma3_family{
     .architecture = "gemma3",
     .chat_template_override = kFunctionGemmaToolCallingTemplate,
-    .extra_stop_literals =
-        {
-            "<end_of_turn>",
-            "<end_function_call>",
-            "<start_function_response>",
-            "<end_function_response>",
-        },
     .supports_kv_rollback = true,
 };
 
