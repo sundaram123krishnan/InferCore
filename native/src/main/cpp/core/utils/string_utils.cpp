@@ -14,15 +14,21 @@ size_t suffix_prefix_overlap(std::string_view text, std::string_view marker) {
     return 0;
 }
 
-bool ends_with_ignoring_trailing_ws(std::string_view text, std::string_view suffix) {
-    if (suffix.empty()) {
-        return false;
-    }
+std::string_view trim_trailing_ws(std::string_view text) {
     size_t end = text.size();
     while (end > 0 && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
         --end;
     }
-    return end >= suffix.size() && text.compare(end - suffix.size(), suffix.size(), suffix) == 0;
+    return text.substr(0, end);
+}
+
+bool ends_with_ignoring_trailing_ws(std::string_view text, std::string_view suffix) {
+    if (suffix.empty()) {
+        return false;
+    }
+    const std::string_view trimmed = trim_trailing_ws(text);
+    return trimmed.size() >= suffix.size() &&
+           trimmed.compare(trimmed.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
 size_t utf8_safe_end(std::string_view text, size_t end) {

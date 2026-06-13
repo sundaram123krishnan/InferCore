@@ -28,7 +28,10 @@ decode_profile decode_profile::build(const common_chat_params& params,
         }
     }
     for (const auto& trigger : tool_triggers) {
-        profile.segments.push_back({trigger, {}, segment_sink::tool_call});
+        const std::string_view marker = utils::trim_trailing_ws(trigger);
+        if (!marker.empty()) {
+            profile.segments.push_back({std::string(marker), {}, segment_sink::tool_call});
+        }
     }
     return profile;
 }
