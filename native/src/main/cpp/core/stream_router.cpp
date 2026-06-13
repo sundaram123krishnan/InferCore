@@ -93,6 +93,7 @@ void stream_router::emit(std::vector<routed>& out, size_t n) {
     if (n == 0) {
         return;
     }
-    out.push_back({current_, pending_.substr(0, n)});
+    const std::string text = pending_.substr(0, n);
+    out.push_back({current_, text});
     pending_.erase(0, n);
 }
