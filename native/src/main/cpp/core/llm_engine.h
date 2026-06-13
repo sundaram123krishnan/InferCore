@@ -3,12 +3,14 @@
 
 #include "backend_status.h"
 #include "chat_templates.h"
+#include "decode_profile.h"
 #include "engine_config.h"
 #include "kv_cache.h"
 #include "llama.h"
 #include "llama_raii.h"
 #include "model_family.h"
 #include "sampling.h"
+#include "stream_router.h"
 #include "threadpools.h"
 #include "tools.h"
 
@@ -17,7 +19,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <unordered_set>
 #include <vector>
 
 /*
@@ -35,6 +36,12 @@ enum class engine_state {
     ERROR = 6,
 };
 
+struct stream_sink {
+    std::function<void(const std::string&)> content = [](const std::string&) {};
+    std::function<void(const std::string&)> reasoning = [](const std::string&) {};
+    std::function<void(const tool_call_native&)> tool_call = [](const tool_call_native&) {};
+};
+
 class llm_engine {
   public:
     llm_engine(engine_config& cfg);
@@ -43,9 +50,9 @@ class llm_engine {
 
     backend_status load_model();
 
-    backend_status chat(const std::string& input,
-                        std::function<void(const std::string&)> on_token,
-                        std::function<void(const tool_call_native&)> on_tool_call = nullptr);
+    backend_status chat(const std::string& input, const stream_sink& sink);
+
+    backend_status submit_tool_result(const tool_result_native& result, const stream_sink& sink);
 
     backend_status prefill_draft(const std::string& input);
 
@@ -61,8 +68,6 @@ class llm_engine {
 
     backend_status load_snapshot(const std::string& path);
 
-    inference_mode mode() const noexcept { return cfg_.mode; }
-
     engine_state state() const noexcept { return state_.load(std::memory_order_relaxed); }
 
   private:
@@ -76,11 +81,12 @@ class llm_engine {
     common_sampler_ptr sampler_;
     chat_templates chat_templates_;
     tool_session tools_;
+
+    decode_profile profile_;
     thread_pools_mgr thread_pools_;
     kv_cache kv_;
 
     const model_family* family_ = nullptr;
-    std::unordered_set<llama_token> extra_stops_;
 
     /*
      * Draft Prefilling is an optimization that i decided to implement in order to speed up the prompt processing time
@@ -94,6 +100,8 @@ class llm_engine {
     backend_status prefill_system_prompt_locked();
 
     backend_status prefill_draft_locked(const std::string& input);
+
+    backend_status decode_loop_locked(kv_cache::transaction& txn, const stream_sink& sink);
 
     void discard_draft_locked();
 };
