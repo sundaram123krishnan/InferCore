@@ -2,9 +2,14 @@
 #define INFERCORE_STRING_UTILS_H
 
 #include <string>
+#include <string_view>
 
 namespace utils {
-std::string ToLowerAscii(std::string value);
+size_t suffix_prefix_overlap(std::string_view text, std::string_view marker);
+
+bool ends_with_ignoring_trailing_ws(std::string_view text, std::string_view suffix);
+
+size_t utf8_safe_end(std::string_view text, size_t end);
 }
 
 #endif
