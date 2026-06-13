@@ -31,6 +31,8 @@ add_library(infercore SHARED
         core/llm_engine.cpp
         core/chat_templates.cpp
         core/tools.cpp
+        core/stream_router.cpp
+        core/decode_profile.cpp
         core/threadpools.cpp
         core/kv_cache.cpp
         core/engine_config.cpp
