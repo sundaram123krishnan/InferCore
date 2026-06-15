@@ -5,6 +5,7 @@ import com.example.infercore.R
 
 object AppIcons {
     @DrawableRes val Menu = R.drawable.ic_menu
+    @DrawableRes val MoreVert = R.drawable.ic_more_vert
     @DrawableRes val Settings = R.drawable.ic_settings
     @DrawableRes val Add = R.drawable.ic_add
     @DrawableRes val Close = R.drawable.ic_close
@@ -36,7 +37,10 @@ object AppIcons {
     @DrawableRes val Extension = R.drawable.ic_extension
     @DrawableRes val DeployedCode = R.drawable.ic_deployed_code
 
+    @DrawableRes val ArrowOutward = R.drawable.ic_arrow_outward
+
     // Filled (fill 1) variants — used for state-driven emphasis (Material 3 fill-on-active).
     @DrawableRes val CheckCircleFilled = R.drawable.ic_check_circle_filled
     @DrawableRes val StopFilled = R.drawable.ic_stop_filled
+    @DrawableRes val BuildFilled = R.drawable.ic_build_filled
 }
