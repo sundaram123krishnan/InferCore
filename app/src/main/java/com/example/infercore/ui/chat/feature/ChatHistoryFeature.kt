@@ -2,8 +2,10 @@ package com.example.infercore.ui.chat.feature
 
 import com.example.infercore.ui.chat.ChatMessage
 import com.example.infercore.ui.chat.ChatRole
-import com.example.infercore.ui.chat.MessageContent
+import com.example.infercore.ui.chat.MessageSegment
 import com.example.infercore.ui.chat.MessageState
+import com.example.infercore.ui.chat.ToolCallState
+import com.example.infercore.ui.chat.ToolSection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,20 +20,37 @@ class ChatHistoryFeature {
     val state: StateFlow<ChatHistoryState> = _state.asStateFlow()
 
     fun appendUserAndPendingAssistant(userText: String): Long {
-        val userMessage = ChatMessage(role = ChatRole.User, content = MessageContent.Text(userText))
-        val assistantMessage = ChatMessage(role = ChatRole.Assistant, content = MessageContent.Text(""), messageState = MessageState.Chat.Thinking)
+        val userMessage = ChatMessage(
+            role = ChatRole.User,
+            segments = listOf(MessageSegment.Content(userText)),
+        )
+        val assistantMessage =
+            ChatMessage(role = ChatRole.Assistant, messageState = MessageState.Chat.Thinking)
         _state.update { current ->
             current.copy(messages = current.messages + userMessage + assistantMessage)
         }
         return assistantMessage.id
     }
 
-    fun updateContent(messageId: Long, text: String) {
-        _state.update { current ->
-            current.copy(messages = current.messages.map { msg ->
-                if (msg.id == messageId) msg.copy(content = MessageContent.Text(text)) else msg
-            })
+    fun appendContent(messageId: Long, delta: String) =
+        appendText(messageId, delta) { MessageSegment.Content(it) }
+
+    fun appendReasoning(messageId: Long, delta: String) =
+        appendText(messageId, delta) { MessageSegment.Reasoning(it) }
+
+    private inline fun <reified T : MessageSegment.Text> appendText(
+        messageId: Long, delta: String, create: (String) -> T,
+    ) = mutateSegments(messageId) { segments ->
+        val last = segments.lastOrNull()
+        if (last is T) {
+            segments.dropLast(1) + last.withText(last.text + delta)
+        } else {
+            segments + create(delta)
         }
+    }
+
+    fun clearContent(messageId: Long) = mutateSegments(messageId) { segments ->
+        segments.filterNot { it is MessageSegment.Content }
     }
 
     fun updateMessageState(messageId: Long, messageState: MessageState) {
@@ -42,21 +61,35 @@ class ChatHistoryFeature {
         }
     }
 
-    fun setToolCall(messageId: Long, toolInvocation: MessageContent.ToolInvocation) {
-        _state.update { current ->
-            current.copy(messages = current.messages.map { msg ->
-                if (msg.id == messageId) msg.copy(content = toolInvocation) else msg
-            })
+    fun appendToolSection(messageId: Long, section: ToolSection) =
+        mutateSegments(messageId) { segments ->
+            val index = segments.indexOfFirst {
+                it is MessageSegment.ToolCall && it.section.id == section.id
+            }
+            if (index >= 0) {
+                segments.toMutableList().also { it[index] = MessageSegment.ToolCall(section) }
+            } else {
+                segments + MessageSegment.ToolCall(section)
+            }
         }
-    }
 
-    fun updateToolCallResult(messageId: Long, result: String) {
+    fun setToolSectionState(messageId: Long, toolCallId: String, state: ToolCallState) =
+        mutateSegments(messageId) { segments ->
+            segments.map { segment ->
+                if (segment is MessageSegment.ToolCall && segment.section.id == toolCallId) {
+                    MessageSegment.ToolCall(segment.section.copy(state = state))
+                } else {
+                    segment
+                }
+            }
+        }
+
+    private inline fun mutateSegments(
+        messageId: Long, transform: (List<MessageSegment>) -> List<MessageSegment>,
+    ) {
         _state.update { current ->
             current.copy(messages = current.messages.map { msg ->
-                if (msg.id == messageId) {
-                    val invocation = msg.content as? MessageContent.ToolInvocation ?: return@map msg
-                    msg.copy(content = invocation.copy(result = result))
-                } else msg
+                if (msg.id == messageId) msg.copy(segments = transform(msg.segments)) else msg
             })
         }
     }

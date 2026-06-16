@@ -6,6 +6,7 @@ import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.InferenceGateway
 import com.example.infercore.domain.inference.InferenceState
+import com.example.infercore.domain.tools.ToolRegistry
 import com.example.infercore.domain.usecase.chat.GenerateChatResponseUseCase
 import com.example.infercore.domain.usecase.chat.ObserveChatInferenceStateUseCase
 import com.example.infercore.domain.usecase.chat.PrefillDraftPromptUseCase
@@ -29,6 +30,7 @@ class ChatViewModel @Inject constructor(
     private val inferenceGateway: InferenceGateway,
     private val dispatchers: DispatcherProvider,
     @param:Named("ChatLogger") private val logger: Logger,
+    toolRegistry: ToolRegistry,
 ) : ViewModel() {
 
     private val inputFeature = ChatInputFeature()
@@ -38,7 +40,7 @@ class ChatViewModel @Inject constructor(
     )
     private val generationFeature = ChatGenerationFeature(
         inferenceGateway = inferenceGateway,
-        generateChatResponse = GenerateChatResponseUseCase(inferenceGateway),
+        chatResponse = GenerateChatResponseUseCase(inferenceGateway, toolRegistry),
         dispatchers = dispatchers,
     )
     private val draftPrefillFeature = ChatDraftPrefillFeature(
@@ -105,22 +107,23 @@ class ChatViewModel @Inject constructor(
 
     private fun makeOnUpdate(assistantId: Long): (GenerationUpdate) -> Unit = { update ->
         update.newState?.let { historyFeature.updateMessageState(assistantId, it) }
+        update.reasoningDelta?.let { historyFeature.appendReasoning(assistantId, it) }
         update.toolCallStarted?.let { info ->
-            historyFeature.setToolCall(
+            historyFeature.appendToolSection(
                 assistantId,
-                MessageContent.ToolInvocation(toolName = info.toolName, parameters = info.parameters),
+                ToolSection(id = info.id, toolName = info.toolName, parameters = info.parameters),
             )
         }
         update.toolCallCompleted?.let { info ->
-            historyFeature.updateToolCallResult(assistantId, info.result)
+            historyFeature.setToolSectionState(assistantId, info.id, ToolCallState.Completed(info.result))
         }
         when {
             update.error != null -> {
-                historyFeature.updateContent(assistantId, "")
+                historyFeature.clearContent(assistantId)
                 inferenceFeature.setError(update.error)
             }
-            update.text != null -> {
-                historyFeature.updateContent(assistantId, update.text)
+            update.contentDelta != null -> {
+                historyFeature.appendContent(assistantId, update.contentDelta)
             }
         }
     }
