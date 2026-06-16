@@ -22,17 +22,16 @@ llama_context_params to_llama_context_params(const llm_ctx_config& cfg) {
     return cparams;
 }
 
-engine_config default_engine_config(std::string_view model_path, bool tool_calling, bool enable_draft,
+engine_config default_engine_config(std::string_view model_path, bool enable_draft,
                                     std::string_view system_session_cache) {
     engine_config cfg{};
-    cfg.mode = tool_calling ? inference_mode::TOOL_CALLING : inference_mode::CHAT;
 
     cfg.model_config.model_path = std::string(model_path);
     cfg.model_config.use_mmap = true;
     cfg.model_config.use_mlock = false;
     cfg.model_config.check_tensors = false;
 
-    cfg.ctx_config.n_ctx = 512;
+    cfg.ctx_config.n_ctx = 512; // TODO: Decide it later
     cfg.ctx_config.batch_size = 256;
     cfg.ctx_config.ubatch_size = 256;
     // TODO: auto-detect performance cores and pin the thread pool to them.
@@ -42,7 +41,7 @@ engine_config default_engine_config(std::string_view model_path, bool tool_calli
     cfg.ctx_config.top_k = 40;
     cfg.ctx_config.top_p = 0.95f;
     cfg.ctx_config.min_p = 0.05f;
-    cfg.ctx_config.max_gen_tokens = 200;
+    cfg.ctx_config.max_gen_tokens = 2048;
     cfg.ctx_config.flash_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     cfg.ctx_config.enable_draft_prefill = enable_draft;
     cfg.ctx_config.system_prompt = "you are a helpful assitant"; // TODO: propagate from Kotlin
@@ -50,14 +49,12 @@ engine_config default_engine_config(std::string_view model_path, bool tool_calli
     return cfg;
 }
 
-common_params_sampling to_sampler_params(const llm_ctx_config& cfg, const inference_mode mode) {
-    const bool is_tool_calling = mode == inference_mode::TOOL_CALLING;
-    // some specific settings recommend by google for funcionGemma
+common_params_sampling to_sampler_params(const llm_ctx_config& cfg) {
     common_params_sampling sparams;
-    sparams.temp = is_tool_calling ? 0.0f : cfg.temperature;
-    sparams.top_k = is_tool_calling ? 1 : cfg.top_k;
-    sparams.top_p = is_tool_calling ? 1.0f : cfg.top_p;
-    sparams.min_p = is_tool_calling ? 0.0f : cfg.min_p;
+    sparams.temp = cfg.temperature;
+    sparams.top_k = cfg.top_k;
+    sparams.top_p = cfg.top_p;
+    sparams.min_p = cfg.min_p;
     sparams.seed = cfg.seed;
     sparams.penalty_last_n = 0;
     sparams.penalty_repeat = 1.0f;

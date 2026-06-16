@@ -11,20 +11,38 @@ sealed interface MessageState {
     sealed interface Chat : MessageState {
         data object Thinking : Chat
         data object Generating : Chat
-    }
-
-    sealed interface Tool : MessageState {
-        data object Executing : Tool
+        data object Tooling : Chat
     }
 }
 
-sealed interface MessageContent {
-    data class Text(val body: String) : MessageContent
-    data class ToolInvocation(
-        val toolName: String,
-        val parameters: Map<String, String> = emptyMap(),
-        val result: String? = null,
-    ) : MessageContent
+sealed interface ToolCallState {
+    data object Executing : ToolCallState
+    data class Completed(val result: String) : ToolCallState
+    data class Failed(val error: String) : ToolCallState
+}
+
+data class ToolSection(
+    val id: String,
+    val toolName: String,
+    val parameters: Map<String, String> = emptyMap(),
+    val state: ToolCallState = ToolCallState.Executing,
+)
+
+sealed interface MessageSegment {
+    sealed interface Text : MessageSegment {
+        val text: String
+        fun withText(text: String): Text
+    }
+
+    data class Reasoning(override val text: String) : Text {
+        override fun withText(text: String): Text = copy(text = text)
+    }
+
+    data class Content(override val text: String) : Text {
+        override fun withText(text: String): Text = copy(text = text)
+    }
+
+    data class ToolCall(val section: ToolSection) : MessageSegment
 }
 
 private var nextMessageId: Long = 0L
@@ -33,6 +51,9 @@ private var nextMessageId: Long = 0L
 data class ChatMessage(
     val id: Long = nextMessageId,
     val role: ChatRole,
-    val content: MessageContent,
+    val segments: List<MessageSegment> = emptyList(),
     val messageState: MessageState = MessageState.Idle,
 )
+
+fun ChatMessage.contentText(): String =
+    segments.filterIsInstance<MessageSegment.Content>().joinToString("") { it.text }

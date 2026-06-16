@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,13 +16,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import com.example.infercore.domain.inference.InferenceState
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun SendButton(
-    modifier: Modifier = Modifier,
-    inferenceState: InferenceState,
+    modifier: Modifier = Modifier, inferenceState: InferenceState,
     onSend: () -> Unit,
     onStop: () -> Unit = {},
 ) {
@@ -53,8 +51,8 @@ fun SendButton(
                 .shadow(
                     elevation = dimens.elevationLow,
                     shape = CircleShape,
-                    ambientColor = primary.copy(alpha = 0.6f),
-                    spotColor = primary.copy(alpha = 0.6f),
+                    ambientColor = primary.copy(alpha = InferCoreTheme.alpha.emphasis),
+                    spotColor = primary.copy(alpha = InferCoreTheme.alpha.emphasis),
                 )
                 .background(gradient),
             verticalAlignment = Alignment.CenterVertically,
@@ -63,19 +61,10 @@ fun SendButton(
             when (inferenceState) {
                 is InferenceState.Generating -> {
                     Icon(
-                        imageVector = Icons.Filled.Stop,
+                        painter = painterResource(AppIcons.StopFilled),
                         contentDescription = "Stop generation",
                         modifier = Modifier.size(dimens.iconSizeMd),
                         tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-
-                is InferenceState.Switching -> {
-                    Icon(
-                        imageVector = Icons.Filled.Sync,
-                        contentDescription = "Switching model",
-                        modifier = Modifier.size(dimens.iconSizeMd),
-                        tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.5f),
                     )
                 }
 

@@ -2,8 +2,8 @@ package com.example.infercore.ui.navigation.drawer
 
 import androidx.compose.material3.DrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -18,7 +18,7 @@ fun ConnectedDrawer(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val uiState by modelViewModel.uiState.collectAsState()
+    val uiState by modelViewModel.uiState.collectAsStateWithLifecycle()
 
     InferCoreDrawer(
         state = DrawerUiState(
@@ -35,14 +35,9 @@ fun ConnectedDrawer(
                 is DrawerAction.SelectModel -> {
                     modelViewModel.selectModel(action.model)
                 }
-                
-                // browse models section
+
                 is DrawerAction.OpenModels -> {
                     navController.navigate(NavRoute.Models.route) { launchSingleTop = true }
-                }
-
-                is DrawerAction.OpenSettings -> {
-                    navController.navigate(NavRoute.Settings.route) { launchSingleTop = true }
                 }
             }
             scope.launch { drawerState.close() }

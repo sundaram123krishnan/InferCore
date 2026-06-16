@@ -6,5 +6,4 @@ sealed interface DrawerAction {
     data object NewChat : DrawerAction
     data class SelectModel(val model: ModelInfo) : DrawerAction
     data object OpenModels : DrawerAction
-    data object OpenSettings : DrawerAction
 }

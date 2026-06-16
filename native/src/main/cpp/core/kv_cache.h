@@ -25,6 +25,10 @@ class kv_cache {
 
     void set_pos(int pos) noexcept;
 
+    int current_pos() const noexcept { return current_pos_; }
+
+    backend_status truncate_to(int pos);
+
     int context_budget() const noexcept;
 
     bool can_fit(int incoming) const noexcept;
@@ -35,8 +39,6 @@ class kv_cache {
 
   private:
     friend class transaction;
-
-    backend_status truncate_to(int pos);
 
     llama_context* ctx_{nullptr};
     llama_batch_owner batch_;

@@ -1,15 +1,13 @@
 #include "chat_templates.h"
 
+#include "nlohmann/json.hpp"
+
 bool chat_templates::init(llama_model* model, std::string_view override_jinja) {
     templates_ = common_chat_templates_init(model, std::string(override_jinja));
-    return static_cast<bool>(templates_);
+    return templates_ != nullptr;
 }
 
-std::string chat_templates::format(const chat_format_options& opts) const {
-    if (!templates_) {
-        return {};
-    }
-
+common_chat_params chat_templates::apply(const chat_format_options& opts) const {
     common_chat_templates_inputs inputs;
     inputs.use_jinja = opts.use_jinja;
     inputs.add_generation_prompt = opts.add_generation_prompt;
@@ -22,20 +20,22 @@ std::string chat_templates::format(const chat_format_options& opts) const {
         inputs.messages.push_back(std::move(cm));
     }
 
-    // TODO: parse opts.tools_json into `inputs.tools`
-    (void) opts.tools_json;
+    if (!opts.tools_json.empty()) {
+        try {
+            inputs.tools = common_chat_tools_parse_oaicompat(nlohmann::ordered_json::parse(opts.tools_json));
+        } catch (const std::exception&) {
+            // TOOD: Do something about this dead caught exceptions
+        }
+    }
 
-    return common_chat_templates_apply(templates_.get(), inputs).prompt;
+    return common_chat_templates_apply(templates_.get(), inputs);
 }
 
-std::string chat_templates::format_system_prompt(const std::string& content, const std::string& role) const {
-    if (content.empty()) {
+std::string chat_templates::format(const chat_format_options& opts) const {
+    if (!templates_) {
         return {};
     }
-    chat_format_options opts;
-    opts.add_generation_prompt = false;
-    opts.messages.push_back({role, content});
-    return format(opts);
+    return apply(opts).prompt;
 }
 
 std::string chat_templates::format_user_turn(const std::string& system_content, const std::string& user_content,
@@ -54,4 +54,17 @@ std::string chat_templates::format_user_turn(const std::string& system_content, 
     user.role = "user";
     user.content = user_content;
     return common_chat_format_single(templates_.get(), past, user, true, true);
+}
+
+std::string chat_templates::format_tool_turn(const std::string& tool_name, const std::string& tool_call_id,
+                                             const std::string& result) const {
+    if (!templates_) {
+        return {};
+    }
+    common_chat_msg tool_msg;
+    tool_msg.role = "tool";
+    tool_msg.content = result;
+    tool_msg.tool_name = tool_name;
+    tool_msg.tool_call_id = tool_call_id;
+    return common_chat_format_single(templates_.get(), {}, tool_msg, true, true);
 }

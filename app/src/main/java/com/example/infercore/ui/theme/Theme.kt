@@ -239,6 +239,33 @@ private val LightInferCoreColors = InferCoreColors(
 )
 
 // ═════════════════════════════════════════════════════════════════════════
+// Motion tokens (animation durations in milliseconds)
+// ═════════════════════════════════════════════════════════════════════════
+
+data class InferCoreMotion(
+    val fast: Int = 200,
+    val medium: Int = 400,
+    val slow: Int = 1000,
+    val stagger: Int = 130,
+    val chevronCollapsed: Float = 0f,
+    val chevronExpanded: Float = 180f,
+)
+
+val LocalInferCoreMotion = staticCompositionLocalOf { InferCoreMotion() }
+
+data class InferCoreAlphas(
+    val strong: Float = 0.7f,
+    val emphasis: Float = 0.6f,
+    val medium: Float = 0.5f,
+    val muted: Float = 0.45f,
+    val soft: Float = 0.4f,
+    val subtle: Float = 0.3f,
+    val fill: Float = 0.12f,
+)
+
+val LocalInferCoreAlphas = staticCompositionLocalOf { InferCoreAlphas() }
+
+// ═════════════════════════════════════════════════════════════════════════
 // Theme composable + accessor object
 // ═════════════════════════════════════════════════════════════════════════
 
@@ -251,11 +278,15 @@ fun InferCoreTheme(
     val inferCoreColors = if (darkTheme) DarkInferCoreColors else LightInferCoreColors
     val dimens = InferCoreDimens()
     val shapeTokens = InferCoreShapeTokens()
+    val motion = InferCoreMotion()
+    val alphas = InferCoreAlphas()
 
     CompositionLocalProvider(
         LocalInferCoreColors provides inferCoreColors,
         LocalInferCoreDimens provides dimens,
         LocalInferCoreShapes provides shapeTokens,
+        LocalInferCoreMotion provides motion,
+        LocalInferCoreAlphas provides alphas,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -288,26 +319,32 @@ object InferCoreTheme {
     val shapes: InferCoreShapeTokens
         @Composable @ReadOnlyComposable
         get() = LocalInferCoreShapes.current
+
+    val motion: InferCoreMotion
+        @Composable @ReadOnlyComposable
+        get() = LocalInferCoreMotion.current
+
+    val alpha: InferCoreAlphas
+        @Composable @ReadOnlyComposable
+        get() = LocalInferCoreAlphas.current
 }
 
 
 @Composable
 fun InferCoreSurface(
-    isToolMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val base = MaterialTheme.colorScheme.background
-    val colors = InferCoreTheme.colors
-    val overlayColor = if (isToolMode) colors.toolCallAccent else MaterialTheme.colorScheme.primary
-    val overlayAlpha = if (isToolMode) 0.15f else 0.06f
+    val overlayColor = MaterialTheme.colorScheme.primary
+    val overlayAlpha = 0.06f
     val animatedOverlay = androidx.compose.animation.animateColorAsState(
         targetValue = overlayColor,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 400),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = InferCoreTheme.motion.medium),
         label = "surface_overlay",
     )
     val animatedAlpha = androidx.compose.animation.core.animateFloatAsState(
         targetValue = overlayAlpha,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 400),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = InferCoreTheme.motion.medium),
         label = "surface_overlay_alpha",
     )
     val overlay = Brush.linearGradient(

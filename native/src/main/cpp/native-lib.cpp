@@ -19,8 +19,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
 }
 
 JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(
-    JNIEnv* env, jobject, jstring path, jint backend_id, jboolean tool_calling_mode, jboolean enable_draft_prefill,
-    jstring system_session_cache_path, jobject load_state_callback) {
+    JNIEnv* env, jobject, jstring path, jint backend_id, jboolean enable_draft_prefill,
+    jstring system_session_cache_path, jstring tools_json, jobject load_state_callback) {
 
     if (!env || !path) {
         return static_cast<jint>(backend_status::ERROR_UNKNOWN);
@@ -50,10 +50,22 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
         }
     }
 
+    std::string tools;
+    if (tools_json) {
+        const char* c_tools = env->GetStringUTFChars(tools_json, nullptr);
+        if (c_tools) {
+            tools = c_tools;
+            env->ReleaseStringUTFChars(tools_json, c_tools);
+        }
+    }
+
     auto notifier = jni::load_state_notifier::make(env, g_java_vm, load_state_callback);
 
-    engine_config cfg = default_engine_config(model_path, tool_calling_mode == JNI_TRUE,
-                                              enable_draft_prefill == JNI_TRUE, system_cache);
+    engine_config cfg = default_engine_config(model_path, enable_draft_prefill == JNI_TRUE, system_cache);
+    cfg.ctx_config.tools_json = tools;
+    if (!tools.empty()) {
+        cfg.ctx_config.n_ctx = 2048;
+    }
 
     if (notifier)
         notifier->notify(engine_state::LOADING, backend_status::OK);
@@ -89,12 +101,68 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     std::string std_prompt(prompt);
     env->ReleaseStringUTFChars(j_prompt, prompt);
 
-    auto token_callback = jni::make_token_callback(env, callback);
-    if (!token_callback) {
+    stream_sink sink;
+    sink.content = jni::make_token_callback(env, callback);
+    if (!sink.content) {
+        return static_cast<jint>(backend_status::ERROR_UNKNOWN);
+    }
+    if (auto cb = jni::make_reasoning_callback(env, callback)) {
+        sink.reasoning = std::move(cb);
+    }
+    if (auto cb = jni::make_tool_call_callback(env, callback)) {
+        sink.tool_call = std::move(cb);
+    }
+
+    const backend_status status = engine->chat(std_prompt, sink);
+    if (env->ExceptionCheck())
+        env->ExceptionClear();
+    return static_cast<jint>(status);
+}
+
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_submitToolResultNative(
+    JNIEnv* env, jobject, jstring j_tool_name, jstring j_tool_call_id, jstring j_result, jobject callback) {
+
+    if (!env || !j_tool_name || !j_result || !callback) {
         return static_cast<jint>(backend_status::ERROR_UNKNOWN);
     }
 
-    const backend_status status = engine->chat(std_prompt, std::move(token_callback));
+    auto engine = engine_registry::get();
+    if (!engine) {
+        return static_cast<jint>(backend_status::ERROR_NOT_INITIALIZED);
+    }
+
+    const auto to_std = [&](jstring s) -> std::string {
+        if (!s) {
+            return {};
+        }
+        const char* c = env->GetStringUTFChars(s, nullptr);
+        if (!c) {
+            if (env->ExceptionCheck())
+                env->ExceptionClear();
+            return {};
+        }
+        std::string out(c);
+        env->ReleaseStringUTFChars(s, c);
+        return out;
+    };
+
+    const std::string tool_name = to_std(j_tool_name);
+    const std::string tool_call_id = to_std(j_tool_call_id);
+    const std::string result = to_std(j_result);
+
+    stream_sink sink;
+    sink.content = jni::make_token_callback(env, callback);
+    if (!sink.content) {
+        return static_cast<jint>(backend_status::ERROR_UNKNOWN);
+    }
+    if (auto cb = jni::make_reasoning_callback(env, callback)) {
+        sink.reasoning = std::move(cb);
+    }
+    if (auto cb = jni::make_tool_call_callback(env, callback)) {
+        sink.tool_call = std::move(cb);
+    }
+
+    const backend_status status = engine->submit_tool_result({tool_name, tool_call_id, result}, sink);
     if (env->ExceptionCheck())
         env->ExceptionClear();
     return static_cast<jint>(status);

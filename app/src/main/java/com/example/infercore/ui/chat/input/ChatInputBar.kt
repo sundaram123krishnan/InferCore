@@ -25,8 +25,7 @@ import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun ChatInputBar(
-    inputText: String,
-    inferenceState: InferenceState,
+    inputText: String, inferenceState: InferenceState,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
@@ -37,7 +36,8 @@ fun ChatInputBar(
 
     val dimens = InferCoreTheme.dimens
     val shapes = InferCoreTheme.shapes
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+    val borderColor =
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = InferCoreTheme.alpha.subtle)
 
     Surface(
         tonalElevation = dimens.elevationNone,
@@ -49,8 +49,8 @@ fun ChatInputBar(
             .shadow(
                 elevation = tokens.inputElevation,
                 shape = shapes.input,
-                ambientColor = Color.Black.copy(alpha = 0.5f),
-                spotColor = Color.Black.copy(alpha = 0.5f),
+                ambientColor = Color.Black.copy(alpha = InferCoreTheme.alpha.medium),
+                spotColor = Color.Black.copy(alpha = InferCoreTheme.alpha.medium),
             )
             .padding(vertical = dimens.spaceXs),
     ) {

@@ -5,9 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,13 +19,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeToDismissCard(
-    onDismiss: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector = Icons.Outlined.Delete,
+    onDismiss: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int = AppIcons.Delete,
     content: @Composable () -> Unit,
 ) {
     val state = rememberSwipeToDismissBoxState()
@@ -43,7 +43,7 @@ fun SwipeToDismissCard(
             MaterialTheme.colorScheme.errorContainer
         else
             MaterialTheme.colorScheme.surfaceContainerLow,
-        animationSpec = tween(200),
+        animationSpec = tween(InferCoreTheme.motion.fast),
         label = "swipe_bg",
     )
 
@@ -61,7 +61,7 @@ fun SwipeToDismissCard(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
-                    imageVector = icon,
+                    painter = painterResource(icon),
                     contentDescription = "Delete",
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                 )

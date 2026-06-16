@@ -25,7 +25,7 @@ fun ChatHistorySection(label: String, modifier: Modifier = Modifier) {
         Text(
             text = "Chat history coming soon",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = InferCoreTheme.alpha.medium),
         )
     }
 }

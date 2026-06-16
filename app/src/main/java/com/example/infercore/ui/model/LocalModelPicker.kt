@@ -2,7 +2,6 @@ package com.example.infercore.ui.model
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,13 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -30,17 +26,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.PopupProperties
-import com.example.infercore.domain.inference.InferenceMode
 import com.example.infercore.domain.model.ModelInfo
+import com.example.infercore.ui.components.Avatar
+import com.example.infercore.ui.components.AvatarContent
 import com.example.infercore.ui.components.BadgeChip
 import com.example.infercore.ui.components.ProviderAvatar
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
-import com.example.infercore.ui.util.ModelClassifier
 import com.example.infercore.ui.util.shortName
 
 @Composable
@@ -52,23 +49,22 @@ fun LocalModelPicker(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    val chatModels = installedModels.filter {
-        ModelClassifier.resolveInferenceMode(it.fileName) != InferenceMode.TOOL_CALLING
-    }
-
     val dimens = InferCoreTheme.dimens
     val shapes = InferCoreTheme.shapes
     val scheme = MaterialTheme.colorScheme
 
-    val selected = chatModels.firstOrNull { it.localPath == selectedModelPath }
-    val isEmpty = chatModels.isEmpty()
+    val selected = installedModels.firstOrNull { it.localPath == selectedModelPath }
+    val isEmpty = installedModels.isEmpty()
     val isAddState = isEmpty && onBrowseModels != null
 
-    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val chevronRotation by animateFloatAsState(
+        if (expanded) InferCoreTheme.motion.chevronExpanded else InferCoreTheme.motion.chevronCollapsed,
+        label = "chevron",
+    )
 
     val borderColor = when {
-        selected != null -> scheme.primary.copy(alpha = 0.45f)
-        else -> scheme.outlineVariant.copy(alpha = 0.5f)
+        selected != null -> scheme.primary.copy(alpha = InferCoreTheme.alpha.muted)
+        else -> scheme.outlineVariant.copy(alpha = InferCoreTheme.alpha.medium)
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -86,30 +82,42 @@ fun LocalModelPicker(
                     .clickable(enabled = !isEmpty || onBrowseModels != null) {
                         if (isAddState) onBrowseModels() else expanded = true
                     }
-                    .padding(horizontal = dimens.spaceMd, vertical = dimens.spaceSm),
+                    .padding(horizontal = dimens.spaceMd, vertical = dimens.spaceSm)
+                    .heightIn(min = dimens.spaceXxxl + dimens.spaceSm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 when {
-                    isAddState -> LeadingGlyph(
-                        Icons.Outlined.Add,
-                        scheme.tertiaryContainer,
-                        scheme.onTertiaryContainer
-                    )
+                    isAddState -> {
+                        Avatar(
+                            AvatarContent.Glyph(
+                                icon = AppIcons.Add,
+                                containerColor = scheme.tertiaryContainer,
+                                contentColor = scheme.onTertiaryContainer,
+                            )
+                        )
+                        Spacer(Modifier.width(dimens.spaceMd))
+                    }
 
-                    selected != null -> ProviderAvatar(
-                        iconUrl = selected.providerIconUrl,
-                        seed = selected.id,
-                        label = selected.shortName(),
-                    )
+                    selected != null -> {
+                        ProviderAvatar(
+                            iconUrl = selected.providerIconUrl,
+                            seed = selected.id,
+                            label = selected.shortName(),
+                        )
+                        Spacer(Modifier.width(dimens.spaceMd))
+                    }
 
-                    else -> LeadingGlyph(
-                        Icons.Rounded.KeyboardArrowDown,
-                        scheme.surfaceContainerHigh,
-                        scheme.onSurfaceVariant
-                    )
+                    else -> {
+                        Avatar(
+                            AvatarContent.Glyph(
+                                icon = AppIcons.DeployedCode,
+                                containerColor = scheme.surfaceContainerHigh,
+                                contentColor = scheme.onSurfaceVariant,
+                            )
+                        )
+                        Spacer(Modifier.width(dimens.spaceMd))
+                    }
                 }
-
-                Spacer(Modifier.width(dimens.spaceMd))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -132,7 +140,7 @@ fun LocalModelPicker(
 
                 if (!isAddState) {
                     Icon(
-                        Icons.Rounded.KeyboardArrowDown,
+                        painterResource(AppIcons.KeyboardArrowDown),
                         contentDescription = if (expanded) "Collapse" else "Expand",
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier
@@ -148,7 +156,7 @@ fun LocalModelPicker(
             onDismissRequest = { expanded = false },
             properties = PopupProperties(focusable = true, usePlatformDefaultWidth = true),
         ) {
-            chatModels.forEach { model ->
+            installedModels.forEach { model ->
                 val isSelected = model.localPath == selectedModelPath
                 DropdownMenuItem(
                     leadingIcon = {
@@ -171,7 +179,7 @@ fun LocalModelPicker(
                     trailingIcon = {
                         if (isSelected) {
                             Icon(
-                                Icons.Outlined.Check,
+                                painterResource(AppIcons.Check),
                                 contentDescription = "Selected",
                                 tint = scheme.primary,
                                 modifier = Modifier.size(dimens.iconSizeMd),
@@ -188,25 +196,3 @@ fun LocalModelPicker(
     }
 }
 
-@Composable
-private fun LeadingGlyph(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    background: androidx.compose.ui.graphics.Color,
-    tint: androidx.compose.ui.graphics.Color,
-) {
-    val dimens = InferCoreTheme.dimens
-    Box(
-        modifier = Modifier
-            .size(dimens.spaceXxxl + dimens.spaceSm)
-            .clip(InferCoreTheme.shapes.button)
-            .background(background),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(dimens.iconSizeMd)
-        )
-    }
-}

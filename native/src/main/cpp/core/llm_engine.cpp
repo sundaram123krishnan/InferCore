@@ -1,4 +1,5 @@
 #include "llm_engine.h"
+#include "stream_router.h"
 #include "utils/engine_state_utils.h"
 #include "utils/file_utils.h"
 #include "utils/token_utils.h"
@@ -148,7 +149,7 @@ backend_status llm_engine::load_model() {
     }
     thread_pools_.attach_generation(ctx_.get());
 
-    auto sparams = to_sampler_params(cfg_.ctx_config, cfg_.mode);
+    auto sparams = to_sampler_params(cfg_.ctx_config);
     sampler_ = common_sampler_ptr{common_sampler_init(model_.get(), sparams)};
     if (!sampler_) {
         state_.store(engine_state::ERROR);
@@ -160,14 +161,6 @@ backend_status llm_engine::load_model() {
     if (!chat_templates_.init(model_.get(), family_->chat_template_override)) {
         state_.store(engine_state::ERROR);
         return backend_status::ERROR_CONTEXT_CREATION_FAILED;
-    }
-
-    extra_stops_.clear();
-    for (auto stop : family_->extra_stop_literals) {
-        const auto toks = tokenize(std::string(stop), false);
-        if (toks.size() == 1) {
-            extra_stops_.insert(toks[0]);
-        }
     }
 
     if (auto s = kv_.init(ctx_.get(), cfg_.ctx_config.batch_size); s != backend_status::OK) {
@@ -208,7 +201,7 @@ std::vector<llama_token> llm_engine::tokenize(const std::string& text, const boo
     return tokens;
 }
 
-backend_status llm_engine::chat(const std::string& input, std::function<void(const std::string&)> callback) {
+backend_status llm_engine::chat(const std::string& input, const stream_sink& sink) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
@@ -221,7 +214,6 @@ backend_status llm_engine::chat(const std::string& input, std::function<void(con
 
     if (auto s = prefill_draft_locked(input); s != backend_status::OK) {
         const bool cancelled = state_.load() == engine_state::CANCELLED;
-        state_.store(engine_state::READY);
         return cancelled ? backend_status::ERROR_CANCELLED : s;
     }
 
@@ -234,19 +226,44 @@ backend_status llm_engine::chat(const std::string& input, std::function<void(con
     txn.emplace(std::move(*draft_txn_));
     discard_draft_locked();
 
+    if (tools_.active()) {
+        tools_.begin_turn(kv_.current_pos());
+    }
+
+    return decode_loop_locked(*txn, sink);
+}
+
+backend_status llm_engine::decode_loop_locked(kv_cache::transaction& txn, const stream_sink& sink) {
     state_.store(engine_state::DECODING);
 
     const llama_vocab* vocab = llama_model_get_vocab(model_.get());
     const int cfg_max_gen = cfg_.ctx_config.max_gen_tokens > 0 ? cfg_.ctx_config.max_gen_tokens : kv_.context_budget();
     const int budget = std::min(cfg_max_gen, kv_.context_budget());
 
-    // No partial KV rollback for hybrid models and disable draft prefilling as well, as if
     const bool commit_on_exit = !(family_ && family_->supports_kv_rollback);
+
+    stream_router stream(profile_.segments, profile_.initial_sink);
+    std::string acc;
+    const auto dispatch = [&](const routed& part) {
+        if (part.text.empty()) {
+            return;
+        }
+        switch (part.sink) {
+        case segment_sink::reasoning:
+            sink.reasoning(part.text);
+            break;
+        case segment_sink::content:
+            sink.content(part.text);
+            break;
+        case segment_sink::tool_call:
+            break;
+        }
+    };
 
     for (int i = 0; i < budget; ++i) {
         if (state_.load() == engine_state::CANCELLED) {
             if (commit_on_exit)
-                txn->commit();
+                txn.commit();
             state_.store(engine_state::READY);
             return backend_status::ERROR_CANCELLED;
         }
@@ -254,37 +271,118 @@ backend_status llm_engine::chat(const std::string& input, std::function<void(con
         const llama_token tok = common_sampler_sample(sampler_.get(), ctx_.get(), -1);
         common_sampler_accept(sampler_.get(), tok, true);
 
-        if (llama_vocab_is_eog(vocab, tok) || extra_stops_.count(tok)) {
+        const bool preserved = profile_.preserved_ids.count(tok) > 0;
+        const std::string piece = common_token_to_piece(ctx_.get(), tok, preserved);
+        acc += piece;
+
+        const bool is_eog = llama_vocab_is_eog(vocab, tok);
+        const bool out_of_turn = !is_eog && !preserved && llama_vocab_is_control(vocab, tok);
+        if (is_eog || profile_.stop_ids.count(tok) || out_of_turn) {
             break;
         }
 
-        const std::string piece = common_token_to_piece(ctx_.get(), tok, true);
-        if (callback) {
-            callback(piece);
+        for (const routed& part : stream.feed(piece)) {
+            dispatch(part);
+        }
+        if (stream.halted()) {
+            break;
         }
 
         if (auto s = kv_.append({tok}, true); s != backend_status::OK) {
             const bool cancelled = state_.load() == engine_state::CANCELLED;
             if (commit_on_exit)
-                txn->commit();
+                txn.commit();
             state_.store(engine_state::READY);
             return cancelled ? backend_status::ERROR_CANCELLED : s;
         }
     }
 
-    txn->commit();
+    txn.commit();
+
+    for (const routed& part : stream.finish()) {
+        dispatch(part);
+    }
+
+    std::vector<tool_call_native> calls;
+    if (tools_.active()) {
+        const tool_parse_result parsed = tools_.parse(acc, false);
+        calls = parsed.calls;
+    }
+    if (!calls.empty()) {
+        tools_.mark_tool_invoked();
+        for (const auto& c : calls) {
+            sink.tool_call(c);
+        }
+    } else if (tools_.tool_invoked() && family_ && family_->supports_kv_rollback) {
+        (void) kv_.truncate_to(tools_.turn_anchor_pos());
+    }
+
     state_.store(engine_state::READY);
     return backend_status::OK;
 }
 
+backend_status llm_engine::submit_tool_result(const tool_result_native& result, const stream_sink& sink) {
+    if (state_.load() != engine_state::READY) {
+        return backend_status::ERROR_NOT_INITIALIZED;
+    }
+
+    std::lock_guard<std::mutex> lock(engine_mutex_);
+
+    state_.store(engine_state::PREFILLING);
+    thread_pools_.attach_generation(ctx_.get());
+
+    const std::string formatted = chat_templates_.format_tool_turn(result.name, result.id, result.content);
+    if (formatted.empty()) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_SYSTEM_PREFILL_FAILED;
+    }
+
+    const auto tokens = tokenize(formatted, true);
+    if (tokens.empty()) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_SYSTEM_PREFILL_FAILED;
+    }
+    if (!kv_.can_fit(static_cast<int>(tokens.size()))) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_CONTEXT_OVERFLOW;
+    }
+
+    std::optional<kv_cache::transaction> txn;
+    txn.emplace(kv_.begin_transaction());
+    if (auto s = kv_.append(tokens, true); s != backend_status::OK) {
+        state_.store(engine_state::READY);
+        return s;
+    }
+
+    return decode_loop_locked(*txn, sink);
+}
+
 backend_status llm_engine::prefill_system_prompt_locked() {
+    chat_format_options capture;
+    capture.add_generation_prompt = true;
+    capture.tools_json = cfg_.ctx_config.tools_json;
+    if (!cfg_.ctx_config.system_prompt.empty()) {
+        capture.messages.push_back({"system", cfg_.ctx_config.system_prompt});
+    } else {
+        capture.messages.push_back({"user", "hi"});
+    }
+
+    const common_chat_params params = chat_templates_.apply(capture);
+    tools_.configure(params);
+    profile_ = decode_profile::build(params, tools_.triggers(), llama_model_get_vocab(model_.get()));
+
     if (cfg_.ctx_config.system_prompt.empty()) {
         return backend_status::OK;
     }
 
     thread_pools_.attach_prefill(ctx_.get());
 
-    const std::string formatted = chat_templates_.format_system_prompt(cfg_.ctx_config.system_prompt, "system");
+    chat_format_options prefix;
+    prefix.messages.push_back({"system", cfg_.ctx_config.system_prompt});
+    if (tools_.active()) {
+        prefix.tools_json = cfg_.ctx_config.tools_json;
+    }
+    const std::string formatted = chat_templates_.format(prefix);
 
     if (formatted.empty()) {
         thread_pools_.attach_generation(ctx_.get());

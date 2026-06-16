@@ -8,6 +8,8 @@ import com.example.infercore.domain.inference.InferenceGateway
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.model.ModelSource
 import com.example.infercore.domain.model.ModelsDownload
+import com.example.infercore.domain.tools.ToolRegistry
+import com.example.infercore.tools.ToolSelectionStore
 import com.example.infercore.domain.usecase.model.LoadModelUseCase
 import com.example.infercore.domain.usecase.model.ObserveInferenceStateUseCase
 import com.example.infercore.ui.model.feature.ModelSessionFeature
@@ -37,6 +39,8 @@ class ModelViewModel @Inject constructor(
     private val modelsDownload: ModelsDownload,
     private val dispatchers: DispatcherProvider,
     @param:Named("ModelLogger") private val logger: Logger,
+    toolRegistry: ToolRegistry,
+    toolSelectionStore: ToolSelectionStore,
 ) : ViewModel() {
 
     private val sessionFeature = ModelSessionFeature(
@@ -44,6 +48,8 @@ class ModelViewModel @Inject constructor(
         loadModel = LoadModelUseCase(inferenceGateway),
         dispatchers = dispatchers,
         logger = logger,
+        toolSelectionStore = toolSelectionStore,
+        toolsJsonFor = toolRegistry::openAiToolsJson,
     )
 
     private val query = MutableStateFlow("")
@@ -92,6 +98,10 @@ class ModelViewModel @Inject constructor(
 
     fun selectModel(model: ModelInfo) {
         sessionFeature.selectModel(model, viewModelScope)
+    }
+
+    fun reloadCurrentModel() {
+        sessionFeature.reload(viewModelScope)
     }
 
     fun startAcquire(source: ModelSource) {
