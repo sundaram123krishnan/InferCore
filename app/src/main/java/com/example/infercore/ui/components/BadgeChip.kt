@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.example.infercore.ui.theme.InferCoreTheme
 
-enum class BadgeVariant { DEFAULT, SUCCESS }
+enum class BadgeVariant { DEFAULT, SUCCESS, WARNING, ERROR }
 
 @Composable
 fun BadgeChip(
@@ -18,12 +18,16 @@ fun BadgeChip(
     variant: BadgeVariant = BadgeVariant.DEFAULT,
 ) {
     val bg = when {
-        variant == BadgeVariant.SUCCESS -> InferCoreTheme.colors.success.copy(alpha = 0.12f)
+        variant == BadgeVariant.SUCCESS -> InferCoreTheme.colors.success.copy(alpha = InferCoreTheme.alpha.fill)
+        variant == BadgeVariant.WARNING -> InferCoreTheme.colors.warning.copy(alpha = InferCoreTheme.alpha.fill)
+        variant == BadgeVariant.ERROR -> MaterialTheme.colorScheme.error.copy(alpha = InferCoreTheme.alpha.fill)
         emphasis -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
     val fg = when {
         variant == BadgeVariant.SUCCESS -> InferCoreTheme.colors.success
+        variant == BadgeVariant.WARNING -> InferCoreTheme.colors.warning
+        variant == BadgeVariant.ERROR -> MaterialTheme.colorScheme.error
         emphasis -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }

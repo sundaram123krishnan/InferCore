@@ -31,7 +31,7 @@ fun ShimmerCard(modifier: Modifier = Modifier) {
         initialValue = -300f,
         targetValue = 600f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = LinearEasing),
+            animation = tween(durationMillis = InferCoreTheme.motion.slow, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "shimmer_x",

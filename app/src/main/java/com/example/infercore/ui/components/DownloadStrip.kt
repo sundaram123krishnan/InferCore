@@ -47,13 +47,13 @@ fun DownloadStrip(
                 LinearProgressIndicator(
                     progress = { aggregate },
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = InferCoreTheme.alpha.soft),
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 )
             } else {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = InferCoreTheme.alpha.soft),
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 )
             }
