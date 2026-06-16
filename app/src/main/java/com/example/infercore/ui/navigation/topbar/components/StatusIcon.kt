@@ -24,6 +24,7 @@ import com.example.infercore.ui.components.InferCoreLoader
 import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 
+// TODO: Relook at this, i am not that satisfied
 @Composable
 fun StatusIcon(
     inferenceState: InferenceState,
@@ -50,10 +51,6 @@ fun StatusIcon(
                 modifier = modifier,
                 color = colors.statusLoading,
             )
-        }
-
-        is InferenceState.Switching -> {
-            StatusIcon(inferenceState = inferenceState.phase, modifier = modifier)
         }
 
         is InferenceState.Error -> {

@@ -16,7 +16,6 @@ object AppIcons {
     @DrawableRes val Delete = R.drawable.ic_delete
     @DrawableRes val Download = R.drawable.ic_download
     @DrawableRes val Refresh = R.drawable.ic_refresh
-    @DrawableRes val Sync = R.drawable.ic_sync
     @DrawableRes val Autorenew = R.drawable.ic_autorenew
     @DrawableRes val Stop = R.drawable.ic_stop
     @DrawableRes val Search = R.drawable.ic_search
