@@ -4,8 +4,8 @@
 
 #include <algorithm>
 
-stream_router::stream_router(std::vector<segment_def> segments, segment_sink initial)
-    : segments_(std::move(segments)), current_(initial) {
+stream_router::stream_router(std::vector<segment_def> segments, segment_sink initial) :
+    segments_(std::move(segments)), current_(initial) {
     if (current_ != segment_sink::content) {
         for (const auto& seg : segments_) {
             if (seg.sink == current_) {

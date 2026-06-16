@@ -249,14 +249,14 @@ backend_status llm_engine::decode_loop_locked(kv_cache::transaction& txn, const 
             return;
         }
         switch (part.sink) {
-            case segment_sink::reasoning:
-                sink.reasoning(part.text);
-                break;
-            case segment_sink::content:
-                sink.content(part.text);
-                break;
-            case segment_sink::tool_call:
-                break;
+        case segment_sink::reasoning:
+            sink.reasoning(part.text);
+            break;
+        case segment_sink::content:
+            sink.content(part.text);
+            break;
+        case segment_sink::tool_call:
+            break;
         }
     };
 

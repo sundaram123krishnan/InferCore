@@ -32,7 +32,6 @@ class stream_router {
     // sometimes model generates stray eog's, so handle it gracefully
     bool halted() const noexcept { return halted_; }
 
-
   private:
     void emit(std::vector<routed>& out, size_t n);
 

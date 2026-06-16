@@ -14,6 +14,6 @@ size_t leading_ws_count(std::string_view text);
 bool ends_with_ignoring_trailing_ws(std::string_view text, std::string_view suffix);
 
 size_t utf8_safe_end(std::string_view text, size_t end);
-}
+} // namespace utils
 
 #endif

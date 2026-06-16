@@ -15,8 +15,7 @@ struct decode_profile {
     std::unordered_set<llama_token> preserved_ids;
     std::unordered_set<llama_token> stop_ids;
 
-    static decode_profile build(const common_chat_params& params,
-                                const std::vector<std::string>& tool_triggers,
+    static decode_profile build(const common_chat_params& params, const std::vector<std::string>& tool_triggers,
                                 const llama_vocab* vocab);
 };
 
