@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -16,12 +14,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.ui.components.BadgeChip
 import com.example.infercore.ui.components.BadgeVariant
 import com.example.infercore.ui.components.ProviderAvatar
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -33,7 +33,8 @@ fun InstalledCard(
     val scheme = MaterialTheme.colorScheme
     val border = BorderStroke(
         if (isLoaded) dimens.borderMedium else dimens.borderThin,
-        if (isLoaded) scheme.primary.copy(alpha = 0.7f) else scheme.outlineVariant.copy(alpha = 0.4f),
+        if (isLoaded) scheme.primary.copy(alpha = InferCoreTheme.alpha.strong)
+        else scheme.outlineVariant.copy(alpha = InferCoreTheme.alpha.soft),
     )
 
     ModelCardScaffold(
@@ -50,7 +51,7 @@ fun InstalledCard(
                 colors = IconButtonDefaults.iconButtonColors(contentColor = scheme.error),
             ) {
                 Icon(
-                    Icons.Outlined.Delete,
+                    painterResource(AppIcons.Delete),
                     contentDescription = "Delete",
                     modifier = Modifier.size(dimens.iconSizeLg)
                 )

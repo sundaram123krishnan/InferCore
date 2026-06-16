@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -20,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.infercore.domain.model.ModelInfo
@@ -27,6 +24,7 @@ import com.example.infercore.ui.components.BadgeVariant
 import com.example.infercore.ui.components.ProgressRing
 import com.example.infercore.ui.components.ProviderAvatar
 import com.example.infercore.ui.components.StatusChip
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 import com.example.infercore.ui.util.ParsedModelId
 
@@ -49,7 +47,9 @@ fun CatalogCard(
 
     val border = BorderStroke(
         dimens.borderThin,
-        (accent ?: scheme.outlineVariant).copy(alpha = if (accent != null) 0.6f else 0.4f),
+        (accent ?: scheme.outlineVariant).copy(
+            alpha = if (accent != null) InferCoreTheme.alpha.emphasis else InferCoreTheme.alpha.soft,
+        ),
     )
     val container = scheme.surfaceContainerLow
 
@@ -118,14 +118,14 @@ private fun CatalogTrailing(status: CatalogStatus, onDownload: () -> Unit, onRes
             colors = IconButtonDefaults.filledTonalIconButtonColors(),
         ) {
             Icon(
-                Icons.Outlined.Download,
+                painterResource(AppIcons.Download),
                 contentDescription = "Download",
                 modifier = Modifier.size(InferCoreTheme.dimens.iconSizeLg)
             )
         }
 
         CatalogStatus.Installed -> Icon(
-            Icons.Outlined.CheckCircle,
+            painterResource(AppIcons.CheckCircle),
             contentDescription = "Installed",
             tint = InferCoreTheme.colors.success,
             modifier = Modifier.size(InferCoreTheme.dimens.iconSizeLg),
@@ -140,7 +140,7 @@ private fun CatalogTrailing(status: CatalogStatus, onDownload: () -> Unit, onRes
             colors = IconButtonDefaults.filledTonalIconButtonColors(),
         ) {
             Icon(
-                Icons.Outlined.Refresh,
+                painterResource(AppIcons.Refresh),
                 contentDescription = "Resume",
                 modifier = Modifier.size(InferCoreTheme.dimens.iconSizeLg)
             )

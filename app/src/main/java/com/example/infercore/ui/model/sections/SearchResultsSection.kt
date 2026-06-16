@@ -6,14 +6,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.ui.components.EmptyState
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.components.SectionHeader
 import com.example.infercore.ui.components.ShimmerCard
 import com.example.infercore.ui.model.SearchState
@@ -54,7 +53,7 @@ private fun LazyListScope.resultRows(
         if (query.isNotBlank()) {
             item(key = "no_results") {
                 EmptyState(
-                    icon = Icons.Outlined.SearchOff,
+                    icon = AppIcons.SearchOff,
                     title = "No results",
                     description = "No GGUF models found for \"$query\"",
                     modifier = Modifier.fillMaxWidth(),

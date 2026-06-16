@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.infercore.domain.model.DownloadState
@@ -32,6 +28,7 @@ import com.example.infercore.domain.model.displayFileName
 import com.example.infercore.ui.components.BadgeChip
 import com.example.infercore.ui.components.BadgeVariant
 import com.example.infercore.ui.components.ProviderAvatar
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 import com.example.infercore.ui.util.formatProgressLine
 
@@ -53,7 +50,9 @@ fun DownloadCard(
     }
     val border = BorderStroke(
         dimens.borderThin,
-        (accent ?: scheme.outlineVariant).copy(alpha = if (accent != null) 0.6f else 0.4f),
+        (accent ?: scheme.outlineVariant).copy(
+            alpha = if (accent != null) InferCoreTheme.alpha.emphasis else InferCoreTheme.alpha.soft,
+        ),
     )
 
     val trailing: (@Composable () -> Unit)? = when (state) {
@@ -64,7 +63,7 @@ fun DownloadCard(
                 colors = IconButtonDefaults.iconButtonColors(contentColor = scheme.onSurfaceVariant),
             ) {
                 Icon(
-                    Icons.Outlined.Close,
+                    painterResource(AppIcons.Close),
                     contentDescription = "Cancel",
                     modifier = Modifier.size(dimens.iconSizeSm)
                 )
@@ -73,7 +72,7 @@ fun DownloadCard(
 
         is DownloadState.Completed -> ({
             Icon(
-                Icons.Outlined.CheckCircle,
+                painterResource(AppIcons.CheckCircle),
                 contentDescription = "Completed",
                 tint = InferCoreTheme.colors.success,
                 modifier = Modifier.size(dimens.iconSizeLg),
@@ -160,7 +159,7 @@ private fun StoppedActions(onResume: () -> Unit, onDismiss: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceXs)) {
         TextButton(onClick = onResume) {
             Icon(
-                Icons.Outlined.Refresh,
+                painterResource(AppIcons.Refresh),
                 contentDescription = null,
                 modifier = Modifier.size(InferCoreTheme.dimens.iconSizeSm)
             )
@@ -172,7 +171,7 @@ private fun StoppedActions(onResume: () -> Unit, onDismiss: () -> Unit) {
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) {
             Icon(
-                Icons.Outlined.DeleteOutline,
+                painterResource(AppIcons.Delete),
                 contentDescription = null,
                 modifier = Modifier.size(InferCoreTheme.dimens.iconSizeSm)
             )
