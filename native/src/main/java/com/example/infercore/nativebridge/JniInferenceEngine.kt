@@ -36,6 +36,16 @@ class JniInferenceEngine : NativeInferenceEngine {
         }
     }
 
+    override fun submitToolResult(
+        toolName: String, toolCallId: String, result: String, callback: GenerateCallback,
+    ): NativeStatus {
+        return try {
+            NativeStatus.fromCode(submitToolResultNative(toolName, toolCallId, result, callback))
+        } catch (_: Throwable) {
+            NativeStatus.ERROR_JNI_EXCEPTION
+        }
+    }
+
     override fun prefillDraft(prompt: String): NativeStatus {
         return try {
             NativeStatus.fromCode(prefillDraftNative(prompt))
@@ -64,6 +74,9 @@ class JniInferenceEngine : NativeInferenceEngine {
 
     private external fun prefillDraftNative(prompt: String): Int
     private external fun generateResponseNative(prompt: String, callback: GenerateCallback): Int
+    private external fun submitToolResultNative(
+        toolName: String, toolCallId: String, result: String, callback: GenerateCallback,
+    ): Int
     private external fun cancelNative(): Int
     private external fun unloadNative(): Int
 

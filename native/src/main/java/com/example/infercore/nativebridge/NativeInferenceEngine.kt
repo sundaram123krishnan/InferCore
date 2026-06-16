@@ -10,6 +10,7 @@ interface NativeInferenceEngine {
 
     interface GenerateCallback {
         fun onToken(token: String)
+        fun onReasoning(text: String)
         fun onToolCall(name: String, argumentsJson: String, id: String)
     }
 
@@ -25,6 +26,7 @@ interface NativeInferenceEngine {
     fun prefillDraft(prompt: String): NativeStatus
 
     fun generate(prompt: String, callback: GenerateCallback): NativeStatus
+    fun submitToolResult(toolName: String, toolCallId: String, result: String, callback: GenerateCallback): NativeStatus
     fun cancel(): NativeStatus
     fun unload(): NativeStatus
     fun saveSession(path: String): NativeStatus

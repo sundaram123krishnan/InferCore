@@ -11,11 +11,13 @@ interface InferenceGateway {
 
     fun generateStream(prompt: String): kotlinx.coroutines.flow.Flow<GenerationEvent>
 
+    fun submitToolResult(
+        toolName: String, toolCallId: String, result: String,
+    ): kotlinx.coroutines.flow.Flow<GenerationEvent>
+
     suspend fun cancelGeneration(): InferenceResult<Unit>
 
     suspend fun unload(): InferenceResult<Unit>
-
-    fun notifySwitching()
 
     fun activeBackend(): BackendType?
 

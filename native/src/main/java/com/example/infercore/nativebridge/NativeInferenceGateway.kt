@@ -15,8 +15,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,8 +37,8 @@ class NativeInferenceGateway(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 ) : InferenceGateway {
     companion object {
-        private const val TOKEN_CHANNEL_CAPACITY: Int = 256
-        private const val TOKEN_FLUSH_INTERVAL_MS: Long = 40L
+        private const val STREAM_CHANNEL_CAPACITY: Int = 256
+        private const val STREAM_FLUSH_INTERVAL_MS: Long = 40L
     }
 
     private enum class Phase { VACANT, LOADING, PREFILLING, READY }
@@ -62,13 +64,6 @@ class NativeInferenceGateway(
         activeBackendType = backend
     }
 
-
-    private fun wrapState(
-        newState: InferenceState,
-        keepSwitching: Boolean = _state.value is InferenceState.Switching
-    ): InferenceState =
-        if (keepSwitching) InferenceState.Switching(newState) else newState
-
     private fun resolveInferenceState(): InferenceState {
         val backend = activeBackendType
         return when (phase) {
@@ -91,7 +86,7 @@ class NativeInferenceGateway(
         stateMutex.withLock {
             setPhase(Phase.LOADING, config.backendType)
             activeModelPathValue = config.modelPath
-            _state.value = wrapState(InferenceState.Loading)
+            _state.value = InferenceState.Loading
         }
 
         logger.i("Loading ${config.backendType.displayName} backend from ${config.modelPath}")
@@ -158,7 +153,45 @@ class NativeInferenceGateway(
         }
     }
 
-    override fun generateStream(prompt: String): Flow<GenerationEvent> = channelFlow {
+    override fun generateStream(prompt: String): Flow<GenerationEvent> =
+        runGeneration { callback -> engine.generate(prompt, callback) }
+
+    override fun submitToolResult(
+        toolName: String, toolCallId: String, result: String,
+    ): Flow<GenerationEvent> =
+        runGeneration { callback ->
+            engine.submitToolResult(
+                toolName,
+                toolCallId,
+                result,
+                callback
+            )
+        }
+
+    private fun ProducerScope<GenerationEvent>.launchBatchingCollector(
+        channel: Channel<String>,
+        toEvent: (String) -> GenerationEvent,
+    ): Job = launch {
+        val buffer = StringBuilder()
+        fun flush() {
+            if (buffer.isEmpty()) return
+            trySend(toEvent(buffer.toString()))
+            buffer.setLength(0)
+        }
+        while (true) {
+            val received = withTimeoutOrNull(STREAM_FLUSH_INTERVAL_MS) { channel.receiveCatching() }
+            if (received == null) {
+                flush()
+                continue
+            }
+            buffer.append(received.getOrNull() ?: break)
+        }
+        flush()
+    }
+
+    private fun runGeneration(
+        nativeCall: (NativeInferenceEngine.GenerateCallback) -> NativeStatus,
+    ): Flow<GenerationEvent> = channelFlow {
         generationMutex.withLock {
             val canGenerate = stateMutex.withLock {
                 if (phase == Phase.VACANT) {
@@ -167,45 +200,32 @@ class NativeInferenceGateway(
                     trySend(GenerationEvent.Failed(error))
                     return@withLock false
                 }
-                _state.value = wrapState(InferenceState.Generating)
+                _state.value = InferenceState.Generating
                 true
             }
             if (!canGenerate) {
                 return@withLock
             }
 
-            val tokenChannel: Channel<String> = Channel(TOKEN_CHANNEL_CAPACITY)
-            val tokenCollector = launch {
-                val buffer = StringBuilder()
-                while (true) {
-                    val receiveResult = withTimeoutOrNull(TOKEN_FLUSH_INTERVAL_MS) {
-                        tokenChannel.receiveCatching()
-                    }
+            val contentChannel = Channel<String>(STREAM_CHANNEL_CAPACITY)
+            val contentCollector = launchBatchingCollector(contentChannel) { GenerationEvent.TokenBatch(it) }
 
-                    if (receiveResult == null) {
-                        if (buffer.isNotEmpty()) {
-                            val chunk = buffer.toString()
-                            buffer.setLength(0)
-                            trySend(GenerationEvent.TokenBatch(chunk))
-                        }
-                        continue
-                    }
-
-                    val token: String = receiveResult.getOrNull() ?: break
-                    buffer.append(token)
-                }
-                if (buffer.isNotEmpty()) {
-                    val chunk = buffer.toString()
-                    buffer.setLength(0)
-                    trySend(GenerationEvent.TokenBatch(chunk))
-                }
-            }
+            val reasoningChannel = Channel<String>(STREAM_CHANNEL_CAPACITY)
+            val reasoningCollector =
+                launchBatchingCollector(reasoningChannel) { GenerationEvent.ReasoningBatch(it) }
 
             val generateCallback = object : NativeInferenceEngine.GenerateCallback {
                 override fun onToken(token: String) {
-                    val result = tokenChannel.trySendBlocking(token)
+                    val result = contentChannel.trySendBlocking(token)
                     if (result.isFailure) {
                         logger.e("Token channel closed before token delivery completed")
+                    }
+                }
+
+                override fun onReasoning(text: String) {
+                    val result = reasoningChannel.trySendBlocking(text)
+                    if (result.isFailure) {
+                        logger.e("Reasoning channel closed before delivery completed")
                     }
                 }
 
@@ -222,24 +242,26 @@ class NativeInferenceGateway(
             }
 
             val status: NativeStatus = withContext(dispatcher) {
-                engine.generate(prompt, generateCallback)
+                nativeCall(generateCallback)
             }
 
-            tokenChannel.close()
-            tokenCollector.join()
+            contentChannel.close()
+            reasoningChannel.close()
+            contentCollector.join()
+            reasoningCollector.join()
 
             val result: InferenceResult<Unit> = status.toInferenceResult()
             stateMutex.withLock {
                 when (result) {
                     is InferenceResult.Success -> {
-                        _state.value = wrapState(resolveInferenceState())
+                        _state.value = resolveInferenceState()
                         trySend(GenerationEvent.Completed)
                     }
 
                     is InferenceResult.Failure -> {
                         _state.value =
                             if (status == NativeStatus.ERROR_BUSY || status == NativeStatus.ERROR_CANCELLED) {
-                                wrapState(resolveInferenceState())
+                                resolveInferenceState()
                             } else {
                                 InferenceState.Error(result.error)
                             }
@@ -260,7 +282,7 @@ class NativeInferenceGateway(
     override suspend fun unload(): InferenceResult<Unit> {
         val shouldUnload = stateMutex.withLock {
             if (phase == Phase.VACANT) {
-                _state.value = wrapState(InferenceState.Idle)
+                _state.value = InferenceState.Idle
                 false
             } else {
                 true
@@ -276,17 +298,13 @@ class NativeInferenceGateway(
             stateMutex.withLock {
                 if (result is InferenceResult.Success) {
                     setVacant()
-                    _state.value = wrapState(InferenceState.Idle)
+                    _state.value = InferenceState.Idle
                 } else if (result is InferenceResult.Failure) {
                     logger.e("Native unload failed: ${result.error.message}")
                     _state.value = InferenceState.Error(result.error)
                 }
             }
         }
-    }
-
-    override fun notifySwitching() {
-        _state.value = InferenceState.Switching(InferenceState.Idle)
     }
 
     override fun activeBackend(): BackendType? = activeBackendType
@@ -326,7 +344,7 @@ class NativeInferenceGateway(
                 stateMutex.withLock {
                     setVacant()
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = wrapState(InferenceState.Idle)
+                        _state.value = InferenceState.Idle
                     }
                 }
                 if (!completion.isCompleted) {
@@ -338,7 +356,7 @@ class NativeInferenceGateway(
                 stateMutex.withLock {
                     setPhase(Phase.LOADING, backendType)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = wrapState(InferenceState.Loading)
+                        _state.value = InferenceState.Loading
                     }
                 }
             }
@@ -347,7 +365,7 @@ class NativeInferenceGateway(
                 stateMutex.withLock {
                     setPhase(Phase.PREFILLING, backendType)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = wrapState(InferenceState.Ready(backendType), keepSwitching = false)
+                        _state.value = InferenceState.Ready(backendType)
                     }
                 }
                 if (!completion.isCompleted) {
@@ -359,7 +377,7 @@ class NativeInferenceGateway(
                 stateMutex.withLock {
                     setPhase(Phase.READY, backendType)
                     if (_state.value !is InferenceState.Generating) {
-                        _state.value = wrapState(InferenceState.Ready(backendType), keepSwitching = false)
+                        _state.value = InferenceState.Ready(backendType)
                     }
                 }
                 if (!completion.isCompleted) {
