@@ -28,6 +28,8 @@ data class InferCoreDimens(
     val chatInputInnerPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
     val chatInputSpacing: Dp = 10.dp,
 
+    val messageBlockSpacing: Dp = 8.dp,
+
     val iconSizeSm: Dp = 16.dp,
     val iconSizeMd: Dp = 20.dp,
     val iconSizeLg: Dp = 24.dp,
