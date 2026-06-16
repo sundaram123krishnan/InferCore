@@ -1,6 +1,7 @@
 package com.example.infercore.ui.chat.bubble
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +16,9 @@ import androidx.compose.ui.Modifier
 import com.example.infercore.ui.chat.ChatMessage
 import com.example.infercore.ui.chat.ChatRole
 import com.example.infercore.ui.chat.ChatScreenTokens
-import com.example.infercore.ui.chat.MessageContent
+import com.example.infercore.ui.chat.MessageSegment
 import com.example.infercore.ui.chat.MessageState
+import com.example.infercore.ui.chat.contentText
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
@@ -49,7 +51,7 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
     val colors = InferCoreTheme.colors
     val shapes = InferCoreTheme.shapes
     val dimens = InferCoreTheme.dimens
-    val text = (message.content as MessageContent.Text).body
+    val text = message.contentText()
 
     Surface(
         color = colors.userBubble,
@@ -74,17 +76,17 @@ private fun AssistantBubble(message: ChatMessage, messageState: MessageState) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = dimens.spaceXxs),
+        verticalArrangement = Arrangement.spacedBy(dimens.messageBlockSpacing),
     ) {
-        when (val content = message.content) {
-            is MessageContent.Text -> TextMessageBody(
-                content = content,
-                messageState = messageState
-            )
-
-            is MessageContent.ToolInvocation -> ToolCallCard(
-                toolInvocation = content,
-                messageState = messageState,
-            )
+        message.segments.forEach { segment ->
+            when (segment) {
+                is MessageSegment.Reasoning -> ReasoningSection(reasoning = segment.text)
+                is MessageSegment.Content -> TextMessageBody(text = segment.text)
+                is MessageSegment.ToolCall -> ToolCallCard(section = segment.section)
+            }
+        }
+        if (message.segments.isEmpty() && messageState is MessageState.Chat) {
+            ThinkingIndicator()
         }
     }
 }
