@@ -46,7 +46,7 @@ class ToolSelectionViewModel @Inject constructor(
         applied: Set<ToolId>?, enabled: Set<ToolId>, state: InferenceState,
     ): ToolReloadStatus = when {
         applied == null || enabled == applied -> ToolReloadStatus.UpToDate
-        state is InferenceState.Loading || state is InferenceState.Switching -> ToolReloadStatus.Reloading
+        state is InferenceState.Loading -> ToolReloadStatus.Reloading
         else -> ToolReloadStatus.Pending
     }
 
