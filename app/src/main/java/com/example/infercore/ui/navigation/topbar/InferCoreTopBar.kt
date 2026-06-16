@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -15,8 +15,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.navigation.topbar.components.StatusIcon
 import com.example.infercore.ui.theme.InferCoreTheme
 
@@ -26,9 +32,11 @@ fun InferCoreTopBar(
     state: TopBarUiState,
     onAction: (TopBarAction) -> Unit,
     modifier: Modifier = Modifier,
-    items: List<TopBarItem> = topBarItems,
+    toolsSelected: Boolean = false,
+    menuItems: List<TopBarMenuItem> = topBarMenuItems,
 ) {
     val dimens = InferCoreTheme.dimens
+    var menuExpanded by remember { mutableStateOf(false) }
 
     TopAppBar(
         modifier = modifier,
@@ -39,7 +47,7 @@ fun InferCoreTopBar(
         navigationIcon = {
             IconButton(onClick = { onAction(TopBarAction.OpenMenu) }) {
                 Icon(
-                    imageVector = Icons.Default.Menu,
+                    painter = painterResource(AppIcons.Menu),
                     contentDescription = "Open menu",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
@@ -67,15 +75,40 @@ fun InferCoreTopBar(
             }
         },
         actions = {
-            items.forEach { item ->
-                IconButton(onClick = { item.action?.let(onAction) }) {
-                    item.icon?.let {
-                        Icon(
-                            imageVector = it,
-                            contentDescription = item.contentDescription,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            IconButton(onClick = { onAction(TopBarAction.OpenTools) }) {
+                Icon(
+                    painter = painterResource(if (toolsSelected) AppIcons.BuildFilled else AppIcons.Build),
+                    contentDescription = "Tools",
+                    tint = if (toolsSelected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    painter = painterResource(AppIcons.MoreVert),
+                    contentDescription = "More options",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                menuItems.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text(item.label) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(item.icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(dimens.iconSizeMd),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onAction(item.action)
+                        },
+                    )
                 }
             }
         },
