@@ -27,8 +27,6 @@ object AppIcons {
     @DrawableRes val Psychology = R.drawable.ic_psychology
     @DrawableRes val Build = R.drawable.ic_build
     @DrawableRes val KeyboardArrowDown = R.drawable.ic_keyboard_arrow_down
-    @DrawableRes val Schedule = R.drawable.ic_schedule
-    @DrawableRes val Calculate = R.drawable.ic_calculate
     @DrawableRes val Wifi = R.drawable.ic_wifi
     @DrawableRes val Bluetooth = R.drawable.ic_bluetooth
     @DrawableRes val DisplaySettings = R.drawable.ic_display_settings
