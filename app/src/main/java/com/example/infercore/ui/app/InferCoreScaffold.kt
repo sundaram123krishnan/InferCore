@@ -4,15 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavHostController
@@ -27,13 +25,15 @@ import com.example.infercore.ui.navigation.AppContentState
 import com.example.infercore.ui.navigation.NavRoute
 import com.example.infercore.ui.navigation.drawer.ConnectedDrawer
 import com.example.infercore.ui.navigation.topbar.ConnectedTopBar
+import com.example.infercore.ui.icons.AppIcons
+import com.example.infercore.ui.tools.ToolSelectionScreen
 import com.example.infercore.ui.theme.InferCoreSurface
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState) {
     val modelViewModel: ModelViewModel = hiltViewModel()
-    val modelUiState by modelViewModel.uiState.collectAsState()
+    val modelUiState by modelViewModel.uiState.collectAsStateWithLifecycle()
 
     val contentState: AppContentState = if (modelUiState.installedModels.isEmpty()) {
         AppContentState.NoModel
@@ -74,21 +74,26 @@ fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState
                         navController = navController,
                         startDestination = NavRoute.Chat.route,
                     ) {
+                        // TODO: Define each components and then loop over
                         composable(NavRoute.Chat.route) {
                             when (contentState) {
                                 AppContentState.NoModel -> {
                                     val dimens = InferCoreTheme.dimens
                                     EmptyState(
-                                        icon = Icons.Outlined.Psychology,
+                                        icon = AppIcons.Psychology,
                                         title = "No model installed",
                                         description = "Download a GGUF from Hugging Face, paste a direct URL, or import one from your device.",
-                                        actionLabel = "Get a model",
-                                        onAction = {
-                                            navController.navigate(NavRoute.Models.route) { launchSingleTop = true }
+                                        actionLabel = "Get a model", onAction = {
+                                            navController.navigate(NavRoute.Models.route) {
+                                                launchSingleTop = true
+                                            }
                                         },
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.spaceMd),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = dimens.spaceMd),
                                     )
                                 }
+
                                 AppContentState.Ready -> {
                                     ChatScreen(modifier = Modifier.fillMaxSize())
                                 }
@@ -96,6 +101,12 @@ fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState
                         }
                         composable(NavRoute.Models.route) {
                             ModelScreen(viewModel = modelViewModel)
+                        }
+                        composable(NavRoute.ToolEditor.route) {
+                            ToolSelectionScreen(
+                                onReloadModel = modelViewModel::reloadCurrentModel,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                         composable(NavRoute.Settings.route) {
                             PlaceholderScreen(title = "Settings")
