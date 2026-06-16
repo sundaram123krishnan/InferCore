@@ -6,5 +6,4 @@ sealed interface InferenceState {
     data class Ready(val backendType: BackendType) : InferenceState
     data object Generating : InferenceState
     data class Error(val error: InferenceError) : InferenceState
-    data class Switching(val phase: InferenceState = Idle) : InferenceState // switching requires inference state, it contains the full generation pipeline
 }
