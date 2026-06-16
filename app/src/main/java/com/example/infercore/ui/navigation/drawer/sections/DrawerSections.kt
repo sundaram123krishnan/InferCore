@@ -1,9 +1,6 @@
 package com.example.infercore.ui.navigation.drawer.sections
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.DrawableRes
 import com.example.infercore.ui.navigation.drawer.DrawerAction
 
 enum class DrawerComponent {
@@ -19,7 +16,7 @@ data class DrawerSection(
     val label: String = "",
     val subtitle: String? = null,
     val action: DrawerAction? = null,
-    val icon: ImageVector? = null,
+    @param:DrawableRes val icon: Int? = null,
     val fillRemainingSpace: Boolean = false,
 )
 
@@ -39,20 +36,8 @@ val drawerSections: List<DrawerSection> = listOf(
         label = "Model",
     ),
     DrawerSection(
-        component = DrawerComponent.NavItem,
-        label = "Browse models",
-        icon = Icons.Default.Download,
-        action = DrawerAction.OpenModels,
-    ),
-    DrawerSection(
         component = DrawerComponent.ChatHistory,
         label = "Recent Chats",
         fillRemainingSpace = true,
-    ),
-    DrawerSection(
-        component = DrawerComponent.NavItem,
-        label = "Settings",
-        icon = Icons.Default.Settings,
-        action = DrawerAction.OpenSettings,
     ),
 )

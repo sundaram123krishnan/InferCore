@@ -6,17 +6,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.annotation.DrawableRes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
-fun NavItemSection(icon: ImageVector?, label: String, onClick: () -> Unit) {
+fun NavItemSection(@DrawableRes icon: Int?, label: String, onClick: () -> Unit) {
     val dimens = InferCoreTheme.dimens
     Row(
         modifier = Modifier
@@ -28,7 +29,7 @@ fun NavItemSection(icon: ImageVector?, label: String, onClick: () -> Unit) {
     ) {
         if (icon != null) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(icon),
                 contentDescription = label,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(dimens.iconSizeLg),
