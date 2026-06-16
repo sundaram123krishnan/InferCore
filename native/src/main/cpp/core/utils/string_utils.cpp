@@ -22,6 +22,14 @@ std::string_view trim_trailing_ws(std::string_view text) {
     return text.substr(0, end);
 }
 
+size_t leading_ws_count(std::string_view text) {
+    size_t i = 0;
+    while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i])) != 0) {
+        ++i;
+    }
+    return i;
+}
+
 bool ends_with_ignoring_trailing_ws(std::string_view text, std::string_view suffix) {
     if (suffix.empty()) {
         return false;

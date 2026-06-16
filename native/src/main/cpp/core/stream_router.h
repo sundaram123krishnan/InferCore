@@ -43,6 +43,7 @@ class stream_router {
     segment_sink current_;
     const segment_def* active_ = nullptr;
     bool halted_ = false;
+    bool content_started_ = false;
 };
 
 #endif // INFERCORE_STREAM_ROUTER_H

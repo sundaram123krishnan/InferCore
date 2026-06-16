@@ -7,8 +7,9 @@
 namespace utils {
 size_t suffix_prefix_overlap(std::string_view text, std::string_view marker);
 
-// Returns `text` with trailing ASCII whitespace removed (a view, no copy).
 std::string_view trim_trailing_ws(std::string_view text);
+
+size_t leading_ws_count(std::string_view text);
 
 bool ends_with_ignoring_trailing_ws(std::string_view text, std::string_view suffix);
 

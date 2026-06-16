@@ -69,6 +69,7 @@ std::vector<routed> stream_router::feed(std::string_view piece) {
         if (current_ != segment_sink::content) {
             current_ = segment_sink::content;
             active_ = nullptr;
+            content_started_ = false;
         } else if (stray_close) {
             halted_ = true;
         } else {
@@ -93,7 +94,15 @@ void stream_router::emit(std::vector<routed>& out, size_t n) {
     if (n == 0) {
         return;
     }
-    const std::string text = pending_.substr(0, n);
-    out.push_back({current_, text});
+    size_t start = 0;
+    if (current_ == segment_sink::content && !content_started_) {
+        start = utils::leading_ws_count(std::string_view(pending_).substr(0, n));
+        if (start == n) {
+            pending_.erase(0, n);
+            return;
+        }
+        content_started_ = true;
+    }
+    out.push_back({current_, pending_.substr(start, n - start)});
     pending_.erase(0, n);
 }
