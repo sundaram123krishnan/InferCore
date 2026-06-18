@@ -1,5 +1,6 @@
 package com.example.infercore.data.model.catalog
 
+import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.ModelCatalogApi
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.model.ModelSourceType
@@ -56,13 +57,30 @@ internal class HuggingFaceApi @Inject constructor(private val http: JsonHttpClie
 
         return json.mapObjects { repo ->
             val id = repo.optString("id").takeIf { it.isNotBlank() } ?: return@mapObjects null
-            val fileNames = repo.optJSONArray("siblings")?.mapObjects { sibling ->
+            val ggufFiles = repo.optJSONArray("siblings")?.mapObjects { sibling ->
                 sibling.optString("rfilename").takeIf { it.endsWith(".gguf", ignoreCase = true) }
             }.orEmpty()
 
-            if (fileNames.isEmpty()) null else ParsedRepo(id, fileNames)
+            val modelFiles = ggufFiles.filter { partOf(it) == null }
+            if (modelFiles.isEmpty()) return@mapObjects null
+            val auxiliary = ggufFiles
+                .mapNotNull { file -> partOf(file)?.let { it to file } }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, files) -> chooseAux(files) }
+            ParsedRepo(id, modelFiles, auxiliary)
         }
     }
+
+    private fun partOf(fileName: String): DownloadPart? = when {
+        fileName.contains("mmproj", ignoreCase = true) -> DownloadPart.Projector
+        else -> null
+    }
+
+    // TODO: Later have provisions to select a different quantized sidecar
+    private fun chooseAux(files: List<String>): String =
+        files.firstOrNull { it.contains("f16", ignoreCase = true) }
+            ?: files.firstOrNull { it.contains("bf16", ignoreCase = true) }
+            ?: files.first()
 
     private fun fetchFileSizes(repoId: String): Map<String, Long> {
         val json = http.fetchArray(HuggingFaceEndpoints.fileTree(repoId)) ?: return emptyMap()
@@ -83,7 +101,10 @@ internal class HuggingFaceApi @Inject constructor(private val http: JsonHttpClie
     private fun toModelInfoList(repo: ParsedRepo): List<ModelInfo> {
         val sizes = sizeCache[repo.id] ?: emptyMap()
         val iconUrl = avatarCache[repo.id.substringBefore('/')]?.takeIf { it.isNotBlank() }
-        return repo.fileNames.map { fileName ->
+        val auxiliaryUrls = repo.auxiliary.mapValues { (_, file) ->
+            HuggingFaceEndpoints.downloadUrl(repo.id, file)
+        }
+        return repo.modelFiles.map { fileName ->
             ModelInfo(
                 id = "${repo.id}/$fileName",
                 displayName = "${repo.id} — $fileName",
@@ -94,9 +115,14 @@ internal class HuggingFaceApi @Inject constructor(private val http: JsonHttpClie
                 quantization = parseQuantization(fileName),
                 localPath = null,
                 providerIconUrl = iconUrl,
+                auxiliaryUrls = auxiliaryUrls,
             )
         }
     }
 
-    private class ParsedRepo(val id: String, val fileNames: List<String>)
+    private class ParsedRepo(
+        val id: String,
+        val modelFiles: List<String>,
+        val auxiliary: Map<DownloadPart, String>,
+    )
 }
