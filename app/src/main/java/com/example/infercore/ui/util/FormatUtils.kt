@@ -1,8 +1,8 @@
 package com.example.infercore.ui.util
 
+import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.util.progressFraction
-import com.example.infercore.domain.util.progressPercent
 
 fun formatSize(bytes: Long): String {
     if (bytes <= 0) return "0 B"
@@ -16,10 +16,18 @@ fun formatSize(bytes: Long): String {
     return "%.1f %s".format(size, units[unit])
 }
 
-fun formatProgressLine(p: DownloadState.Downloading): String {
-    val done = formatSize(p.bytesDone)
-    val total = if (p.totalBytes > 0) formatSize(p.totalBytes) else "?"
-    val speed = if (p.mbps > 0.01) " (%.1f MB/s)".format(p.mbps) else ""
+fun formatProgressLine(p: DownloadState.Downloading): String =
+    formatTransfer(p.bytesDone, p.totalBytes, p.mbps)
+
+fun downloadPartLabel(part: DownloadPart): String = when (part) {
+    DownloadPart.Projector -> "mmproj"
+    DownloadPart.Model -> "Model"
+}
+
+private fun formatTransfer(bytesDone: Long, totalBytes: Long, mbps: Double): String {
+    val done = formatSize(bytesDone)
+    val total = if (totalBytes > 0) formatSize(totalBytes) else "?"
+    val speed = if (mbps > 0.01) " (%.1f MB/s)".format(mbps) else ""
     return "$done / $total$speed"
 }
 
