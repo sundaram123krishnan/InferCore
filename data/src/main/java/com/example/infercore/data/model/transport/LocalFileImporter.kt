@@ -1,6 +1,7 @@
 package com.example.infercore.data.model.transport
 
 import android.content.Context
+import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelSource
 import com.example.infercore.domain.model.ModelStorage
@@ -35,7 +36,9 @@ internal class LocalFileImporter @Inject constructor(
                 return@flow
             }
             val copied = input.use { stream ->
-                streamToFile(stream, paths.part, totalBytes) { emitProgress(id, source, it) }
+                streamToFile(stream, paths.part, totalBytes) {
+                    emitProgress(id, source, DownloadPart.Model, it)
+                }
             }
             if (totalBytes > 0 && copied != totalBytes) {
                 paths.part.delete()

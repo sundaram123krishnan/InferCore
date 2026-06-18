@@ -1,5 +1,6 @@
 package com.example.infercore.data.model.transport
 
+import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelSource
 import com.example.infercore.domain.model.ModelStorage
@@ -20,9 +21,19 @@ internal class HttpDownloader @Inject constructor(
 
     private val activeCalls = ConcurrentHashMap<String, Call>()
 
-    fun download(id: String, source: ModelSource.Url, storedName: String): Flow<DownloadState> = flow {
+    fun download(
+        id: String, source: ModelSource.Url, storedName: String, part: DownloadPart,
+    ): Flow<DownloadState> = flow {
         val paths = DownloadPaths.of(storage.resolve(storedName))
-        val resume = resolveResume(okHttp, paths.part, paths.etag, source.url)
+
+        if (paths.dest.isFile && !paths.part.exists()) {
+            val size = paths.dest.length()
+            emitProgress(id, source, part, TransferProgress(size, size, 0.0))
+            emit(DownloadState.Completed(id, source, paths.dest.absolutePath, source.fileName))
+            return@flow
+        }
+
+        val resume = resolveResume(okHttp, paths.part, source.url)
         activeCalls[id] = resume.call
 
         try {
@@ -34,7 +45,7 @@ internal class HttpDownloader @Inject constructor(
             }
 
             response.use { resp ->
-                if (writeBody(id, source, resp, resume, paths)) {
+                if (writeBody(id, source, part, resp, resume, paths)) {
                     finalizeDownload(id, source, paths, source.fileName)
                 }
             }
