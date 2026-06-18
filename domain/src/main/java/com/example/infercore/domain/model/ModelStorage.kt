@@ -9,6 +9,8 @@ interface ModelStorage {
 
     fun resolve(storedName: String): File
 
+    fun storedAuxPath(modelId: String, part: DownloadPart): String
+
     fun register(info: ModelInfo)
 
     fun scan(): List<ModelInfo>

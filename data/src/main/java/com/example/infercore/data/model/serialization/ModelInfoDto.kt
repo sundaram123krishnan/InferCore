@@ -1,5 +1,6 @@
 package com.example.infercore.data.model.serialization
 
+import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.model.ModelSourceType
 import kotlinx.serialization.Serializable
@@ -14,6 +15,8 @@ data class ModelInfoDto(
     val downloadUrl: String? = null,
     val quantization: String? = null,
     val providerIconUrl: String? = null,
+    val auxiliaryUrls: Map<String, String> = emptyMap(),
+    val auxiliaryPaths: Map<String, String> = emptyMap(),
 )
 
 fun ModelInfo.toDto(): ModelInfoDto = ModelInfoDto(
@@ -25,10 +28,14 @@ fun ModelInfo.toDto(): ModelInfoDto = ModelInfoDto(
     downloadUrl = downloadUrl,
     quantization = quantization,
     providerIconUrl = providerIconUrl,
+    auxiliaryUrls = auxiliaryUrls.toStored(),
+    auxiliaryPaths = auxiliaryPaths.toStored(),
 )
 
-
-fun ModelInfoDto.toDomain(localPath: String? = null, fallbackSizeBytes: Long? = null): ModelInfo =
+fun ModelInfoDto.toDomain(
+    localPath: String? = null, fallbackSizeBytes: Long? = null,
+    auxiliaryPaths: Map<DownloadPart, String> = this.auxiliaryPaths.toParts(),
+): ModelInfo =
     ModelInfo(
         id = id,
         displayName = displayName,
@@ -39,4 +46,13 @@ fun ModelInfoDto.toDomain(localPath: String? = null, fallbackSizeBytes: Long? = 
         quantization = quantization,
         localPath = localPath,
         providerIconUrl = providerIconUrl,
+        auxiliaryUrls = auxiliaryUrls.toParts(),
+        auxiliaryPaths = auxiliaryPaths,
     )
+
+internal fun Map<DownloadPart, String>.toStored(): Map<String, String> = mapKeys { it.key.name }
+
+internal fun Map<String, String>.toParts(): Map<DownloadPart, String> =
+    mapNotNull { (key, value) ->
+        runCatching { DownloadPart.valueOf(key) }.getOrNull()?.let { it to value }
+    }.toMap()

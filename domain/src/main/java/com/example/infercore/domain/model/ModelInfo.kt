@@ -10,4 +10,7 @@ data class ModelInfo(
     val quantization: String? = null,
     val localPath: String? = null,
     val providerIconUrl: String? = null,
+    // mmproj, mpt...etc
+    val auxiliaryUrls: Map<DownloadPart, String> = emptyMap(),
+    val auxiliaryPaths: Map<DownloadPart, String> = emptyMap(),
 )
