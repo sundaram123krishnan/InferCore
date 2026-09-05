@@ -76,9 +76,10 @@ internal class HuggingFaceApi @Inject constructor(private val http: JsonHttpClie
         else -> null
     }
 
-    // TODO: Later have provisions to select a different quantized sidecar
+    // prefer a quantized mmproj sidecar over F16/BF16 if the repo has one
     private fun chooseAux(files: List<String>): String =
-        files.firstOrNull { it.contains("f16", ignoreCase = true) }
+        files.firstOrNull { it.contains("q8_0", ignoreCase = true) }
+            ?: files.firstOrNull { it.contains("f16", ignoreCase = true) }
             ?: files.firstOrNull { it.contains("bf16", ignoreCase = true) }
             ?: files.first()
 
