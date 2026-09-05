@@ -2,8 +2,15 @@
 
 llama_model_params to_llama_model_params(const llm_model_config& cfg) {
     llama_model_params mparams = llama_model_default_params();
-    mparams.use_mmap = cfg.use_mmap;
-    mparams.use_mlock = cfg.use_mlock;
+    if (cfg.use_mmap && cfg.use_mlock) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MMAP_MLOCK;
+    } else if (cfg.use_mlock) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MLOCK;
+    } else if (cfg.use_mmap) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
+    } else {
+        mparams.load_mode = LLAMA_LOAD_MODE_NONE;
+    }
     mparams.check_tensors = cfg.check_tensors;
     return mparams;
 }

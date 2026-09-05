@@ -1,7 +1,5 @@
 #include "chat_templates.h"
 
-#include "nlohmann/json.hpp"
-
 bool chat_templates::init(llama_model* model, std::string_view override_jinja) {
     templates_ = common_chat_templates_init(model, std::string(override_jinja));
     return templates_ != nullptr;
@@ -22,7 +20,7 @@ common_chat_params chat_templates::apply(const chat_format_options& opts) const 
 
     if (!opts.tools_json.empty()) {
         try {
-            inputs.tools = common_chat_tools_parse_oaicompat(nlohmann::ordered_json::parse(opts.tools_json));
+            inputs.tools = common_chat_tools_parse_oaicompat(common_json::parse(opts.tools_json));
         } catch (const std::exception&) {
             // TOOD: Do something about this dead caught exceptions
         }
