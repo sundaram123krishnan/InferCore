@@ -6,4 +6,5 @@ data class BackendConfig(
     val enableDraftPrefill: Boolean = true,
     val systemSessionCachePath: String? = null,
     val toolsJson: String? = null,
+    val projectorPath: String? = null,
 )

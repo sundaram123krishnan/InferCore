@@ -20,12 +20,13 @@ interface NativeInferenceEngine {
         enableDraftPrefill: Boolean = true,
         systemSessionCachePath: String? = null,
         toolsJson: String? = null,
+        projectorPath: String? = null,
         callback: LoadStateCallback? = null
     ): NativeStatus
 
     fun prefillDraft(prompt: String): NativeStatus
 
-    fun generate(prompt: String, callback: GenerateCallback): NativeStatus
+    fun generate(prompt: String, imageBytes: ByteArray? = null, callback: GenerateCallback): NativeStatus
     fun submitToolResult(toolName: String, toolCallId: String, result: String, callback: GenerateCallback): NativeStatus
     fun cancel(): NativeStatus
     fun unload(): NativeStatus

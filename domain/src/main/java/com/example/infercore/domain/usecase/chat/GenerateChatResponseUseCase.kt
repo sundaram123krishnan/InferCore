@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.flow
 class GenerateChatResponseUseCase(
     private val gateway: InferenceGateway, private val registry: ToolRegistry,
 ) {
-    operator fun invoke(prompt: String): Flow<GenerationEvent> = flow {
-        var stream = gateway.generateStream(prompt)
+    operator fun invoke(prompt: String, imageBytes: ByteArray? = null): Flow<GenerationEvent> = flow {
+        var stream = gateway.generateStream(prompt, imageBytes)
         var round = 0
 
         while (true) {

@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <thread>
 
-backend_status thread_pools_mgr::init(const int requested_threads) {
+backend_status thread_pools_mgr::init(const int requested_threads, const bool with_vision) {
     std::vector<int> ordered_cores = android_cpu_affinity::detect_cores_by_max_frequency();
     if (ordered_cores.empty()) {
         ordered_cores.push_back(0);
@@ -25,6 +25,16 @@ backend_status thread_pools_mgr::init(const int requested_threads) {
         return backend_status::ERROR_THREADPOOLS_CREATION_FAILED;
     }
 
+    if (with_vision) {
+        const int n_vision = resolve_threads(0); // always all cores, independent of requested_threads
+        std::vector<int> vision_cores = android_cpu_affinity::pick_top_cores(ordered_cores, n_vision);
+        pools_.vision_pool.vision_threads = n_vision;
+        pools_.vision_pool.vision_thread_pool = make_pool(n_vision, vision_cores, true, kPrefillPollLevel);
+        if (!pools_.vision_pool.vision_thread_pool) {
+            return backend_status::ERROR_THREADPOOLS_CREATION_FAILED;
+        }
+    }
+
     return backend_status::OK;
 }
 
@@ -38,6 +48,14 @@ void thread_pools_mgr::attach_prefill(llama_context* ctx) {
         return;
     }
     apply(ctx, pools_.prefill_pool.prefill_thread_pool.get(), pools_.prefill_pool.prefill_threads);
+}
+
+void thread_pools_mgr::attach_vision(llama_context* ctx) {
+    if (!pools_.vision_pool.vision_thread_pool) {
+        attach_generation(ctx);
+        return;
+    }
+    apply(ctx, pools_.vision_pool.vision_thread_pool.get(), pools_.vision_pool.vision_threads);
 }
 
 void thread_pools_mgr::apply(llama_context* ctx, ggml_threadpool_t batch_pool, const int n_threads) {

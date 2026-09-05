@@ -4,8 +4,11 @@
 #include "core/llm_engine.h"
 
 #include <jni.h>
+#include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 JavaVM* g_java_vm = nullptr;
@@ -20,7 +23,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
 
 JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_loadBackendNative(
     JNIEnv* env, jobject, jstring path, jint backend_id, jboolean enable_draft_prefill,
-    jstring system_session_cache_path, jstring tools_json, jobject load_state_callback) {
+    jstring system_session_cache_path, jstring tools_json, jstring projector_path, jobject load_state_callback) {
 
     if (!env || !path) {
         return static_cast<jint>(backend_status::ERROR_UNKNOWN);
@@ -59,12 +62,25 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
         }
     }
 
+    std::string projector;
+    if (projector_path) {
+        const char* c_projector = env->GetStringUTFChars(projector_path, nullptr);
+        if (c_projector) {
+            projector = c_projector;
+            env->ReleaseStringUTFChars(projector_path, c_projector);
+        }
+    }
+
     auto notifier = jni::load_state_notifier::make(env, g_java_vm, load_state_callback);
 
-    engine_config cfg = default_engine_config(model_path, enable_draft_prefill == JNI_TRUE, system_cache);
+    engine_config cfg = default_engine_config(model_path, enable_draft_prefill == JNI_TRUE, system_cache, projector);
     cfg.ctx_config.tools_json = tools;
+    // tools and image tokens both need more room than the default context
     if (!tools.empty()) {
-        cfg.ctx_config.n_ctx = 2048;
+        cfg.ctx_config.n_ctx = std::max(cfg.ctx_config.n_ctx, 2048);
+    }
+    if (!projector.empty()) {
+        cfg.ctx_config.n_ctx = std::max(cfg.ctx_config.n_ctx, 4096);
     }
 
     if (notifier)
@@ -81,7 +97,7 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
 }
 
 JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngine_generateResponseNative(
-    JNIEnv* env, jobject, jstring j_prompt, jobject callback) {
+    JNIEnv* env, jobject, jstring j_prompt, jbyteArray j_image_bytes, jobject callback) {
 
     if (!env || !j_prompt || !callback) {
         return static_cast<jint>(backend_status::ERROR_UNKNOWN);
@@ -101,6 +117,15 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     std::string std_prompt(prompt);
     env->ReleaseStringUTFChars(j_prompt, prompt);
 
+    std::vector<uint8_t> image_bytes;
+    if (j_image_bytes) {
+        const jsize len = env->GetArrayLength(j_image_bytes);
+        if (len > 0) {
+            image_bytes.resize(static_cast<size_t>(len));
+            env->GetByteArrayRegion(j_image_bytes, 0, len, reinterpret_cast<jbyte*>(image_bytes.data()));
+        }
+    }
+
     stream_sink sink;
     sink.content = jni::make_token_callback(env, callback);
     if (!sink.content) {
@@ -113,7 +138,7 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
         sink.tool_call = std::move(cb);
     }
 
-    const backend_status status = engine->chat(std_prompt, sink);
+    const backend_status status = engine->chat(std_prompt, sink, image_bytes);
     if (env->ExceptionCheck())
         env->ExceptionClear();
     return static_cast<jint>(status);

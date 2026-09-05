@@ -9,7 +9,7 @@ interface InferenceGateway {
 
     suspend fun prefillDraft(prompt: String): InferenceResult<Unit>
 
-    fun generateStream(prompt: String): kotlinx.coroutines.flow.Flow<GenerationEvent>
+    fun generateStream(prompt: String, imageBytes: ByteArray? = null): kotlinx.coroutines.flow.Flow<GenerationEvent>
 
     fun submitToolResult(
         toolName: String, toolCallId: String, result: String,

@@ -9,13 +9,17 @@
 #include "llama.h"
 #include "llama_raii.h"
 #include "model_family.h"
+#include "mtmd-helper.h"
+#include "mtmd.h"
 #include "sampling.h"
 #include "stream_router.h"
 #include "threadpools.h"
 #include "tools.h"
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -50,7 +54,8 @@ class llm_engine {
 
     backend_status load_model();
 
-    backend_status chat(const std::string& input, const stream_sink& sink);
+    backend_status chat(const std::string& input, const stream_sink& sink,
+                       const std::vector<uint8_t>& image_bytes = {});
 
     backend_status submit_tool_result(const tool_result_native& result, const stream_sink& sink);
 
@@ -70,7 +75,10 @@ class llm_engine {
 
     engine_state state() const noexcept { return state_.load(std::memory_order_relaxed); }
 
+    bool supports_vision() const noexcept { return static_cast<bool>(mtmd_ctx_); }
+
   private:
+    using mtmd_context_ptr = std::unique_ptr<mtmd_context, c_deleter<mtmd_free>>;
     mutable std::mutex engine_mutex_;
     std::atomic<engine_state> state_{engine_state::UNINITIALIZED};
 
@@ -85,6 +93,7 @@ class llm_engine {
     decode_profile profile_;
     thread_pools_mgr thread_pools_;
     kv_cache kv_;
+    mtmd_context_ptr mtmd_ctx_;
 
     const model_family* family_ = nullptr;
 
@@ -100,6 +109,9 @@ class llm_engine {
     backend_status prefill_system_prompt_locked();
 
     backend_status prefill_draft_locked(const std::string& input);
+
+    backend_status chat_with_image_locked(const std::string& input, const std::vector<uint8_t>& image_bytes,
+                                          const stream_sink& sink);
 
     backend_status decode_loop_locked(kv_cache::transaction& txn, const stream_sink& sink);
 

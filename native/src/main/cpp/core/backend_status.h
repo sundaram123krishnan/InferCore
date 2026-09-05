@@ -23,6 +23,8 @@ enum class backend_status {
     ERROR_UNSUPPORTED_BACKEND = 18,
     ERROR_JNI_EXCEPTION [[maybe_unused]] = 19,
     ERROR_UNKNOWN [[maybe_unused]] = 20,
+    ERROR_VISION_NOT_SUPPORTED = 21,
+    ERROR_IMAGE_LOAD_FAILED = 22,
 };
 
 #endif // BACKEND_STATUS_H

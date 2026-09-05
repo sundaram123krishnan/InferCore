@@ -18,18 +18,19 @@ class JniInferenceEngine : NativeInferenceEngine {
         enableDraftPrefill: Boolean,
         systemSessionCachePath: String?,
         toolsJson: String?,
+        projectorPath: String?,
         callback: LoadStateCallback?
     ): NativeStatus {
         val statusCode = loadBackendNative(
             path, backendType.id, enableDraftPrefill,
-            systemSessionCachePath ?: "", toolsJson ?: "", callback
+            systemSessionCachePath ?: "", toolsJson ?: "", projectorPath ?: "", callback
         )
         return NativeStatus.fromCode(statusCode)
     }
 
-    override fun generate(prompt: String, callback: GenerateCallback): NativeStatus {
+    override fun generate(prompt: String, imageBytes: ByteArray?, callback: GenerateCallback): NativeStatus {
         return try {
-            val statusCode = generateResponseNative(prompt, callback)
+            val statusCode = generateResponseNative(prompt, imageBytes, callback)
             NativeStatus.fromCode(statusCode)
         } catch (_: Throwable) {
             NativeStatus.ERROR_JNI_EXCEPTION
@@ -69,11 +70,12 @@ class JniInferenceEngine : NativeInferenceEngine {
         enableDraftPrefill: Boolean,
         systemSessionCachePath: String,
         toolsJson: String,
+        projectorPath: String,
         callback: LoadStateCallback?
     ): Int
 
     private external fun prefillDraftNative(prompt: String): Int
-    private external fun generateResponseNative(prompt: String, callback: GenerateCallback): Int
+    private external fun generateResponseNative(prompt: String, imageBytes: ByteArray?, callback: GenerateCallback): Int
     private external fun submitToolResultNative(
         toolName: String, toolCallId: String, result: String, callback: GenerateCallback,
     ): Int

@@ -22,7 +22,9 @@ enum class NativeStatus(override val code: Int, override val message: String) : 
     ERROR_BUSY(17, "Engine is still loading or prefilling."),
     ERROR_UNSUPPORTED_BACKEND(18, "Backend is not supported in this build."),
     ERROR_JNI_EXCEPTION(19, "An unexpected exception occurred at the JNI boundary."),
-    ERROR_UNKNOWN(20, "An unknown internal error occurred.");
+    ERROR_UNKNOWN(20, "An unknown internal error occurred."),
+    ERROR_VISION_NOT_SUPPORTED(21, "The loaded model does not support image input."),
+    ERROR_IMAGE_LOAD_FAILED(22, "Failed to decode the attached image.");
 
     companion object {
         fun fromCode(code: Int): NativeStatus {
