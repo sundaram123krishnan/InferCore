@@ -20,6 +20,8 @@ import com.example.infercore.ui.theme.InferCoreTheme
 internal fun ChatScreenContent(
     state: ChatUiState, listState: LazyListState, tokens: ChatScreenTokens,
     onInputChange: (String) -> Unit,
+    onAttachImage: () -> Unit,
+    onRemoveImage: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -44,7 +46,11 @@ internal fun ChatScreenContent(
         ChatInputBar(
             inputText = state.inputText,
             inferenceState = state.inferenceState,
+            attachment = state.attachment,
+            canAttachImage = state.canAttachImage,
             onInputChange = onInputChange,
+            onAttachImage = onAttachImage,
+            onRemoveImage = onRemoveImage,
             onSend = onSend,
             onStop = onStop,
             tokens = tokens,

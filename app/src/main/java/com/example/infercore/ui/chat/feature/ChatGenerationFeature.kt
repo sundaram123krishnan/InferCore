@@ -10,10 +10,10 @@ class ChatGenerationFeature(
     private val chatResponse: GenerateChatResponseUseCase,
     private val dispatchers: DispatcherProvider,
 ) {
-    suspend fun generate(prompt: String, onUpdate: (GenerationUpdate) -> Unit) {
+    suspend fun generate(prompt: String, imageBytes: ByteArray? = null, onUpdate: (GenerationUpdate) -> Unit) {
         withContext(dispatchers.io) {
             val mapper = GenerationEventMapper()
-            chatResponse(prompt).collect { event ->
+            chatResponse(prompt, imageBytes).collect { event ->
                 val update = mapper.map(event) ?: return@collect
                 withContext(dispatchers.main) { onUpdate(update) }
             }
