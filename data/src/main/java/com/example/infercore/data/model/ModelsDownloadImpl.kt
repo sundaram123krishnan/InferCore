@@ -12,9 +12,11 @@ import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelCatalogApi
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.model.ModelSource
+import com.example.infercore.domain.model.ModelModality
 import com.example.infercore.domain.model.ModelStorage
 import com.example.infercore.domain.model.ModelsDownload
 import com.example.infercore.domain.model.PartProgress
+import com.example.infercore.domain.model.modality
 import com.example.infercore.domain.util.parseQuantization
 import com.example.infercore.services.download.DownloadController
 import com.example.infercore.services.download.DownloadNotifications
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -61,7 +64,8 @@ internal class ModelsDownloadImpl @Inject constructor(
         scope.launch { _activeDownloads.value = metaStore.restoreAll() }
     }
 
-    override fun searchModels(query: String): Flow<List<ModelInfo>> = catalogApi.search(query)
+    override fun searchModels(query: String): Flow<List<ModelInfo>> =
+        catalogApi.search(query).map { remote -> remote.filterNot { it.modality == ModelModality.EMBEDDING } }
 
     override fun acquire(source: ModelSource) {
         val id = source.id
@@ -257,6 +261,7 @@ internal class ModelsDownloadImpl @Inject constructor(
             providerIconUrl = hf?.providerIconUrl,
             auxiliaryUrls = hf?.auxiliaryUrls.orEmpty(),
             auxiliaryPaths = auxPaths,
+            declaredModality = hf?.declaredModality,
         )
     }
 

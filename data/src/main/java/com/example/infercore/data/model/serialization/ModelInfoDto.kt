@@ -2,6 +2,7 @@ package com.example.infercore.data.model.serialization
 
 import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.ModelInfo
+import com.example.infercore.domain.model.ModelModality
 import com.example.infercore.domain.model.ModelSourceType
 import kotlinx.serialization.Serializable
 
@@ -17,6 +18,7 @@ data class ModelInfoDto(
     val providerIconUrl: String? = null,
     val auxiliaryUrls: Map<String, String> = emptyMap(),
     val auxiliaryPaths: Map<String, String> = emptyMap(),
+    val declaredModality: String? = null,
 )
 
 fun ModelInfo.toDto(): ModelInfoDto = ModelInfoDto(
@@ -30,6 +32,7 @@ fun ModelInfo.toDto(): ModelInfoDto = ModelInfoDto(
     providerIconUrl = providerIconUrl,
     auxiliaryUrls = auxiliaryUrls.toStored(),
     auxiliaryPaths = auxiliaryPaths.toStored(),
+    declaredModality = declaredModality?.name,
 )
 
 fun ModelInfoDto.toDomain(
@@ -48,6 +51,8 @@ fun ModelInfoDto.toDomain(
         providerIconUrl = providerIconUrl,
         auxiliaryUrls = auxiliaryUrls.toParts(),
         auxiliaryPaths = auxiliaryPaths,
+        declaredModality = declaredModality
+            ?.let { name -> runCatching { ModelModality.valueOf(name) }.getOrNull() },
     )
 
 internal fun Map<DownloadPart, String>.toStored(): Map<String, String> = mapKeys { it.key.name }
