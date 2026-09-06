@@ -4,7 +4,7 @@ llama_model_params to_llama_model_params(const llm_model_config& cfg) {
     llama_model_params mparams = llama_model_default_params();
     if (cfg.use_mmap && cfg.use_mlock) {
         mparams.load_mode = LLAMA_LOAD_MODE_MMAP_MLOCK;
-    } else if  (cfg.use_mlock) {
+    } else if (cfg.use_mlock) {
         mparams.load_mode = LLAMA_LOAD_MODE_MLOCK;
     } else if (cfg.use_mmap) {
         mparams.load_mode = LLAMA_LOAD_MODE_MMAP;

@@ -2,8 +2,8 @@
 
 #include "common.h"
 
-#include <android/log.h>
 #include <algorithm>
+#include <android/log.h>
 #include <cmath>
 #include <utility>
 
@@ -25,7 +25,6 @@ void normalize_truncated(const float* src, int dst_dim, float* dst) {
     }
 }
 } // namespace
-
 
 embedding_engine::embedding_engine(config cfg) : cfg_(std::move(cfg)) {}
 
@@ -105,8 +104,8 @@ backend_status embedding_engine::encode_group_locked(const std::vector<std::vect
     for (size_t seq = 0; seq < groups.size(); ++seq) {
         const auto& tokens = groups[seq];
         for (size_t pos = 0; pos < tokens.size(); ++pos) {
-            common_batch_add(batch, tokens[pos], static_cast<llama_pos>(pos),
-                             {static_cast<llama_seq_id>(seq)}, /*logits=*/true);
+            common_batch_add(batch, tokens[pos], static_cast<llama_pos>(pos), {static_cast<llama_seq_id>(seq)},
+                             /*logits=*/true);
         }
     }
 
@@ -120,8 +119,8 @@ backend_status embedding_engine::encode_group_locked(const std::vector<std::vect
 
     for (size_t seq = 0; seq < groups.size(); ++seq) {
         float* row = out_rows + seq * static_cast<size_t>(dim);
-        const float* pooled = groups[seq].empty() ? nullptr
-                                                  : llama_get_embeddings_seq(ctx_.get(), static_cast<llama_seq_id>(seq));
+        const float* pooled =
+            groups[seq].empty() ? nullptr : llama_get_embeddings_seq(ctx_.get(), static_cast<llama_seq_id>(seq));
         if (pooled == nullptr) {
             std::fill(row, row + dim, 0.0f);
         } else {

@@ -369,20 +369,20 @@ JNIEXPORT jfloatArray JNICALL Java_com_example_infercore_nativebridge_JniEmbeddi
     return result;
 }
 
-JNIEXPORT jint JNICALL
-Java_com_example_infercore_nativebridge_JniEmbeddingEngine_embeddingDimensionNative(JNIEnv*, jobject) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniEmbeddingEngine_embeddingDimensionNative(JNIEnv*,
+                                                                                                           jobject) {
     auto engine = embedding_registry::get();
     return engine ? static_cast<jint>(engine->dim()) : 0;
 }
 
-JNIEXPORT jboolean JNICALL
-Java_com_example_infercore_nativebridge_JniEmbeddingEngine_isEmbeddingReadyNative(JNIEnv*, jobject) {
+JNIEXPORT jboolean JNICALL Java_com_example_infercore_nativebridge_JniEmbeddingEngine_isEmbeddingReadyNative(JNIEnv*,
+                                                                                                             jobject) {
     auto engine = embedding_registry::get();
     return (engine && engine->ready()) ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jint JNICALL
-Java_com_example_infercore_nativebridge_JniEmbeddingEngine_unloadEmbeddingModelNative(JNIEnv*, jobject) {
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniEmbeddingEngine_unloadEmbeddingModelNative(JNIEnv*,
+                                                                                                             jobject) {
     embedding_registry::reset(); // returned shared_ptr destructs outside the registry lock
     return static_cast<jint>(backend_status::OK);
 }
