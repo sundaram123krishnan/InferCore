@@ -29,4 +29,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    // RAG — document ingest
+    implementation(libs.pdfbox.android)
 }
