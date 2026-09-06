@@ -13,4 +13,9 @@ data class ModelInfo(
     // mmproj, mpt...etc
     val auxiliaryUrls: Map<DownloadPart, String> = emptyMap(),
     val auxiliaryPaths: Map<DownloadPart, String> = emptyMap(),
+    /**
+     * Set by the curated catalog when a model's role can't be inferred structurally
+     * (embedding models have no projector sidecar). Null → derive from [modality].
+     */
+    val declaredModality: ModelModality? = null,
 )
