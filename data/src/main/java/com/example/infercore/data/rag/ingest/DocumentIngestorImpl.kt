@@ -21,6 +21,7 @@ import com.example.infercore.domain.rag.IngestFailure
 import com.example.infercore.domain.rag.NoExtractableTextException
 import com.example.infercore.domain.rag.RagDocument
 import com.example.infercore.domain.rag.RagSettingsProvider
+import com.example.infercore.domain.rag.RetrievalCache
 import com.example.infercore.domain.rag.UnsupportedDocumentFormatException
 import com.example.infercore.data.rag.extract.titleFromFileName
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +56,7 @@ internal class DocumentIngestorImpl @Inject constructor(
     private val store: DocumentStore,
     private val settings: RagSettingsProvider,
     private val layout: RagStorageLayout,
+    private val retrievalCache: RetrievalCache,
     dispatchers: DispatcherProvider,
 ) : DocumentIngestor {
 
@@ -104,6 +106,7 @@ internal class DocumentIngestorImpl @Inject constructor(
     override suspend fun remove(id: DocumentId) {
         jobs.remove(id.value)?.cancelAndJoin()
         index.deleteDocument(id)
+        retrievalCache.invalidateAll()
         store.delete(id)
         layout.chunkMetaFile(id).delete()
         VectorFile.delete(layout.chunkVectorFile(id))
@@ -150,6 +153,7 @@ internal class DocumentIngestorImpl @Inject constructor(
 
             store.updateIngestState(id, DocumentIngestState.Indexing)
             index.index(embedded)
+            retrievalCache.invalidateAll()
             store.updateChunkCount(id, embedded.size)
             store.updateIngestState(id, DocumentIngestState.Ready)
         } catch (cancellation: CancellationException) {
