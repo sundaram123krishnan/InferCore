@@ -31,6 +31,8 @@ configure_file(
 add_library(infercore SHARED
         native-lib.cpp
         core/llm_engine.cpp
+        core/embedding_engine.cpp
+        core/jni/embedding_registry.cpp
         core/chat_templates.cpp
         core/tools.cpp
         core/stream_router.cpp

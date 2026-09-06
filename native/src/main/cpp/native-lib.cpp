@@ -1,4 +1,6 @@
+#include "core/embedding_engine.h"
 #include "core/engine_config.h"
+#include "core/jni/embedding_registry.h"
 #include "core/jni/engine_registry.h"
 #include "core/jni/jni_callbacks.h"
 #include "core/llm_engine.h"
@@ -281,6 +283,108 @@ JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniInferenceEngin
     env->ReleaseStringUTFChars(j_path, c_path);
 
     return static_cast<jint>(engine->load_snapshot(path));
+}
+
+// ── Embedding engine (JniEmbeddingEngine) ────────────────────────────────────
+// A second resident engine for on-device retrieval. Independent of the chat
+// engine above: separate registry, separate llama_context.
+
+JNIEXPORT jint JNICALL Java_com_example_infercore_nativebridge_JniEmbeddingEngine_loadEmbeddingModelNative(
+    JNIEnv* env, jobject, jstring j_path, jint output_dim, jint n_threads) {
+
+    if (!env || !j_path) {
+        return static_cast<jint>(backend_status::ERROR_UNKNOWN);
+    }
+    const char* c_path = env->GetStringUTFChars(j_path, nullptr);
+    if (!c_path) {
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        return static_cast<jint>(backend_status::ERROR_UNKNOWN);
+    }
+    embedding_engine::config cfg;
+    cfg.model_path = c_path;
+    env->ReleaseStringUTFChars(j_path, c_path);
+    if (output_dim > 0) {
+        cfg.output_dim = output_dim;
+    }
+    if (n_threads > 0) {
+        cfg.n_threads = n_threads;
+    }
+
+    auto engine = embedding_registry::set(std::make_shared<embedding_engine>(cfg));
+    return static_cast<jint>(engine->load_model());
+}
+
+JNIEXPORT jfloatArray JNICALL Java_com_example_infercore_nativebridge_JniEmbeddingEngine_embedNative(
+    JNIEnv* env, jobject, jobjectArray j_texts, jstring j_prefix) {
+
+    if (!env) {
+        return nullptr;
+    }
+    jfloatArray empty = env->NewFloatArray(0);
+    if (!j_texts) {
+        return empty;
+    }
+    auto engine = embedding_registry::get();
+    if (!engine) {
+        return empty;
+    }
+
+    std::string prefix;
+    if (j_prefix) {
+        const char* c_prefix = env->GetStringUTFChars(j_prefix, nullptr);
+        if (c_prefix) {
+            prefix = c_prefix;
+            env->ReleaseStringUTFChars(j_prefix, c_prefix);
+        }
+    }
+
+    const jsize count = env->GetArrayLength(j_texts);
+    std::vector<std::string> texts;
+    texts.reserve(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        auto j_text = static_cast<jstring>(env->GetObjectArrayElement(j_texts, i));
+        if (j_text) {
+            const char* c_text = env->GetStringUTFChars(j_text, nullptr);
+            texts.emplace_back(c_text ? c_text : "");
+            if (c_text)
+                env->ReleaseStringUTFChars(j_text, c_text);
+            env->DeleteLocalRef(j_text);
+        } else {
+            texts.emplace_back();
+        }
+    }
+
+    std::vector<float> vectors;
+    const backend_status status = engine->embed(texts, prefix, vectors);
+    if (status != backend_status::OK) {
+        return empty;
+    }
+
+    jfloatArray result = env->NewFloatArray(static_cast<jsize>(vectors.size()));
+    if (!result) {
+        return empty;
+    }
+    env->SetFloatArrayRegion(result, 0, static_cast<jsize>(vectors.size()), vectors.data());
+    return result;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_example_infercore_nativebridge_JniEmbeddingEngine_embeddingDimensionNative(JNIEnv*, jobject) {
+    auto engine = embedding_registry::get();
+    return engine ? static_cast<jint>(engine->dim()) : 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_example_infercore_nativebridge_JniEmbeddingEngine_isEmbeddingReadyNative(JNIEnv*, jobject) {
+    auto engine = embedding_registry::get();
+    return (engine && engine->ready()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_example_infercore_nativebridge_JniEmbeddingEngine_unloadEmbeddingModelNative(JNIEnv*, jobject) {
+    embedding_registry::reset(); // returned shared_ptr destructs outside the registry lock
+    return static_cast<jint>(backend_status::OK);
 }
 
 } // extern "C"
