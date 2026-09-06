@@ -18,6 +18,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.infercore.ui.chat.ChatScreen
 import com.example.infercore.ui.components.DownloadStrip
+import com.example.infercore.ui.documents.DocumentsScreen
 import com.example.infercore.ui.components.EmptyState
 import com.example.infercore.ui.model.ModelScreen
 import com.example.infercore.ui.model.ModelViewModel
@@ -101,6 +102,9 @@ fun InferCoreScaffold(navController: NavHostController, drawerState: DrawerState
                         }
                         composable(NavRoute.Models.route) {
                             ModelScreen(viewModel = modelViewModel)
+                        }
+                        composable(NavRoute.Documents.route) {
+                            DocumentsScreen(modifier = Modifier.fillMaxSize())
                         }
                         composable(NavRoute.ToolEditor.route) {
                             ToolSelectionScreen(

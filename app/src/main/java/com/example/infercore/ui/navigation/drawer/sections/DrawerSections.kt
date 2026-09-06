@@ -1,6 +1,7 @@
 package com.example.infercore.ui.navigation.drawer.sections
 
 import androidx.annotation.DrawableRes
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.navigation.drawer.DrawerAction
 
 enum class DrawerComponent {
@@ -39,5 +40,11 @@ val drawerSections: List<DrawerSection> = listOf(
         component = DrawerComponent.ChatHistory,
         label = "Recent Chats",
         fillRemainingSpace = true,
+    ),
+    DrawerSection(
+        component = DrawerComponent.NavItem,
+        label = "Documents",
+        action = DrawerAction.OpenDocuments,
+        icon = AppIcons.FileOpen,
     ),
 )

@@ -58,9 +58,11 @@ fun InferCoreDrawer(
 
                 DrawerComponent.ModelPicker -> ModelPickerSection(
                     label = section.label,
-                    installedModels = state.installedModels,
+                    chatModels = state.chatModels,
                     selectedModelPath = state.selectedModelPath,
                     inferenceState = state.inferenceState,
+                    embeddingModel = state.embeddingModel,
+                    embeddingModelReady = state.embeddingModelReady,
                     onModelSelected = { model -> onAction(DrawerAction.SelectModel(model)) },
                     onBrowseModels = { onAction(DrawerAction.OpenModels) },
                 )

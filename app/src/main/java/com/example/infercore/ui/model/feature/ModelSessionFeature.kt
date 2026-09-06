@@ -7,6 +7,7 @@ import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.domain.model.DownloadPart
+import com.example.infercore.domain.model.InstalledModel
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.tools.ToolId
 import com.example.infercore.domain.usecase.model.LoadModelUseCase
@@ -60,13 +61,13 @@ class ModelSessionFeature(
         }
     }
 
-    fun selectModel(model: ModelInfo, scope: CoroutineScope) {
+    fun selectModel(model: InstalledModel.Chat, scope: CoroutineScope) {
         if (model.localPath.isNullOrBlank()) {
             _state.update { it.copy(modelError = ModelError.NoModelSelected) }
             return
         }
-        _state.update { it.copy(loadedModel = model, modelError = null) }
-        load(model, scope)
+        _state.update { it.copy(loadedModel = model.info, modelError = null) }
+        load(model.info, scope)
     }
 
     fun reload(scope: CoroutineScope) {

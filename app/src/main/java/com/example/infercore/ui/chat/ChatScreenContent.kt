@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.example.infercore.ui.chat.attachment.AttachmentKind
 import com.example.infercore.ui.chat.input.ChatErrorText
 import com.example.infercore.ui.chat.input.ChatInputBar
 import com.example.infercore.ui.chat.list.ChatMessagesList
@@ -18,10 +19,12 @@ import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 internal fun ChatScreenContent(
-    state: ChatUiState, listState: LazyListState, tokens: ChatScreenTokens,
+    state: ChatUiState,
+    listState: LazyListState,
+    tokens: ChatScreenTokens,
     onInputChange: (String) -> Unit,
-    onAttachImage: () -> Unit,
-    onRemoveImage: () -> Unit,
+    onAttach: (AttachmentKind) -> Unit,
+    onRemoveAttachment: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -30,9 +33,11 @@ internal fun ChatScreenContent(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Spacer(Modifier.height(dimens.spaceLg))
-        Box(modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
             ChatMessagesList(
                 messages = state.messages,
                 listState = listState,
@@ -47,10 +52,10 @@ internal fun ChatScreenContent(
             inputText = state.inputText,
             inferenceState = state.inferenceState,
             attachment = state.attachment,
-            canAttachImage = state.canAttachImage,
+            affordance = state.attachmentAffordance,
             onInputChange = onInputChange,
-            onAttachImage = onAttachImage,
-            onRemoveImage = onRemoveImage,
+            onAttach = onAttach,
+            onRemoveAttachment = onRemoveAttachment,
             onSend = onSend,
             onStop = onStop,
             tokens = tokens,

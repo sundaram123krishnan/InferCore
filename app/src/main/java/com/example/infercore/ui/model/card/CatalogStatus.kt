@@ -14,11 +14,13 @@ sealed interface CatalogStatus {
 fun catalogStatusOf(
     modelId: String, downloads: Map<String, DownloadState>,
     installedIds: Set<String>,
-): CatalogStatus = when (val state = downloads[modelId]) {
+): CatalogStatus = catalogStatusOf(downloads[modelId], installed = modelId in installedIds)
+
+fun catalogStatusOf(download: DownloadState?, installed: Boolean): CatalogStatus = when (download) {
     is DownloadState.Starting -> CatalogStatus.Starting
-    is DownloadState.Downloading -> CatalogStatus.Downloading(state.percent, state.fraction)
+    is DownloadState.Downloading -> CatalogStatus.Downloading(download.percent, download.fraction)
     is DownloadState.Cancelled -> CatalogStatus.Paused
-    is DownloadState.Failed -> CatalogStatus.Failed(state.message)
+    is DownloadState.Failed -> CatalogStatus.Failed(download.message)
     is DownloadState.Completed -> CatalogStatus.Installed
-    null -> if (modelId in installedIds) CatalogStatus.Installed else CatalogStatus.Available
+    null -> if (installed) CatalogStatus.Installed else CatalogStatus.Available
 }

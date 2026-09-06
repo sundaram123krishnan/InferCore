@@ -31,7 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.PopupProperties
-import com.example.infercore.domain.model.ModelInfo
+import com.example.infercore.domain.model.InstalledModel
 import com.example.infercore.ui.components.Avatar
 import com.example.infercore.ui.components.AvatarContent
 import com.example.infercore.ui.components.BadgeChip
@@ -42,8 +42,9 @@ import com.example.infercore.ui.util.shortName
 
 @Composable
 fun LocalModelPicker(
-    installedModels: List<ModelInfo>, selectedModelPath: String?,
-    onModelSelected: (ModelInfo) -> Unit,
+    models: List<InstalledModel.Chat>,
+    selectedModelPath: String?,
+    onModelSelected: (InstalledModel.Chat) -> Unit,
     modifier: Modifier = Modifier,
     onBrowseModels: (() -> Unit)? = null,
 ) {
@@ -53,8 +54,8 @@ fun LocalModelPicker(
     val shapes = InferCoreTheme.shapes
     val scheme = MaterialTheme.colorScheme
 
-    val selected = installedModels.firstOrNull { it.localPath == selectedModelPath }
-    val isEmpty = installedModels.isEmpty()
+    val selected = models.firstOrNull { it.localPath == selectedModelPath }
+    val isEmpty = models.isEmpty()
     val isAddState = isEmpty && onBrowseModels != null
 
     val chevronRotation by animateFloatAsState(
@@ -93,16 +94,16 @@ fun LocalModelPicker(
                                 icon = AppIcons.Add,
                                 containerColor = scheme.tertiaryContainer,
                                 contentColor = scheme.onTertiaryContainer,
-                            )
+                            ),
                         )
                         Spacer(Modifier.width(dimens.spaceMd))
                     }
 
                     selected != null -> {
                         ProviderAvatar(
-                            iconUrl = selected.providerIconUrl,
-                            seed = selected.id,
-                            label = selected.shortName(),
+                            iconUrl = selected.info.providerIconUrl,
+                            seed = selected.info.id,
+                            label = selected.info.shortName(),
                         )
                         Spacer(Modifier.width(dimens.spaceMd))
                     }
@@ -113,7 +114,7 @@ fun LocalModelPicker(
                                 icon = AppIcons.DeployedCode,
                                 containerColor = scheme.surfaceContainerHigh,
                                 contentColor = scheme.onSurfaceVariant,
-                            )
+                            ),
                         )
                         Spacer(Modifier.width(dimens.spaceMd))
                     }
@@ -123,7 +124,7 @@ fun LocalModelPicker(
                     Text(
                         text = when {
                             isAddState -> "Add models"
-                            selected != null -> selected.shortName()
+                            selected != null -> selected.info.shortName()
                             else -> "Select a model"
                         },
                         style = MaterialTheme.typography.bodyMedium,
@@ -132,7 +133,7 @@ fun LocalModelPicker(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    selected?.quantization?.let { quant ->
+                    selected?.info?.quantization?.let { quant ->
                         Spacer(Modifier.height(dimens.spaceXxs))
                         BadgeChip(quant)
                     }
@@ -156,20 +157,20 @@ fun LocalModelPicker(
             onDismissRequest = { expanded = false },
             properties = PopupProperties(focusable = true, usePlatformDefaultWidth = true),
         ) {
-            installedModels.forEach { model ->
+            models.forEach { model ->
                 val isSelected = model.localPath == selectedModelPath
                 DropdownMenuItem(
                     leadingIcon = {
                         ProviderAvatar(
-                            iconUrl = model.providerIconUrl,
-                            seed = model.id,
-                            label = model.shortName(),
+                            iconUrl = model.info.providerIconUrl,
+                            seed = model.info.id,
+                            label = model.info.shortName(),
                             size = dimens.spaceXxxl,
                         )
                     },
                     text = {
                         Text(
-                            model.shortName(),
+                            model.info.shortName(),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
@@ -195,4 +196,3 @@ fun LocalModelPicker(
         }
     }
 }
-
