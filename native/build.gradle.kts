@@ -6,7 +6,7 @@ val armArch = "armv9.2-a+dotprod+fp16+i8mm+sve+sve2+sme"
 
 android {
     namespace = "com.example.infercore.nativebridge"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 27
