@@ -3,9 +3,9 @@
 #include "core/jni/jni_callbacks.h"
 #include "core/llm_engine.h"
 
-#include <jni.h>
 #include <algorithm>
 #include <cstdint>
+#include <jni.h>
 #include <memory>
 #include <string>
 #include <vector>

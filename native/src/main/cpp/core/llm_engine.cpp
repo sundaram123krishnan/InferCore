@@ -324,8 +324,8 @@ backend_status llm_engine::chat_with_image_locked(const std::string& input, cons
     {
         trace_section vision_encode_section("infercore_vision_encode");
         const auto t_encode_start = mono_clock_t::now();
-        eval_ret = mtmd_helper_eval_chunks(mtmd_ctx_.get(), ctx_.get(), chunks_guard.get(),
-                                           kv_.current_pos(), /*seq_id=*/0, cfg_.ctx_config.batch_size,
+        eval_ret = mtmd_helper_eval_chunks(mtmd_ctx_.get(), ctx_.get(), chunks_guard.get(), kv_.current_pos(),
+                                           /*seq_id=*/0, cfg_.ctx_config.batch_size,
                                            /*logits_last=*/true, &new_n_past);
         __android_log_print(ANDROID_LOG_INFO, kTimingLogTag,
                             "vision encode+prefill: %.0fms (n_tokens=%zu, setup=%.0fms, ret=%d)",
@@ -435,8 +435,7 @@ backend_status llm_engine::decode_loop_locked(kv_cache::transaction& txn, const 
     }
 
     const double decode_ms = elapsed_ms(t_decode_start);
-    __android_log_print(ANDROID_LOG_INFO, kTimingLogTag,
-                        "token generation: %.0fms for %d tokens (%.1f tok/s)",
+    __android_log_print(ANDROID_LOG_INFO, kTimingLogTag, "token generation: %.0fms for %d tokens (%.1f tok/s)",
                         decode_ms, generated, generated > 0 ? (generated * 1000.0 / decode_ms) : 0.0);
 
     state_.store(engine_state::READY);

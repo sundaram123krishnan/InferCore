@@ -55,7 +55,7 @@ class llm_engine {
     backend_status load_model();
 
     backend_status chat(const std::string& input, const stream_sink& sink,
-                       const std::vector<uint8_t>& image_bytes = {});
+                        const std::vector<uint8_t>& image_bytes = {});
 
     backend_status submit_tool_result(const tool_result_native& result, const stream_sink& sink);
 

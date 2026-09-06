@@ -30,8 +30,7 @@ llama_context_params to_llama_context_params(const llm_ctx_config& cfg) {
 }
 
 engine_config default_engine_config(std::string_view model_path, bool enable_draft,
-                                    std::string_view system_session_cache,
-                                    std::string_view projector_path) {
+                                    std::string_view system_session_cache, std::string_view projector_path) {
     engine_config cfg{};
 
     cfg.model_config.model_path = std::string(model_path);
