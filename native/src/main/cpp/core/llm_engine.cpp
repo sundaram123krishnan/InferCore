@@ -3,8 +3,28 @@
 #include "utils/engine_state_utils.h"
 #include "utils/file_utils.h"
 #include "utils/token_utils.h"
+#include <android/log.h>
+#include <android/trace.h>
+#include <chrono>
 #include <filesystem>
 #include <vector>
+
+namespace {
+// so ATrace_endSection() still fires on early returns
+struct trace_section {
+    explicit trace_section(const char* name) { ATrace_beginSection(name); }
+    ~trace_section() { ATrace_endSection(); }
+    trace_section(const trace_section&) = delete;
+    trace_section& operator=(const trace_section&) = delete;
+};
+
+// ftrace drops events under sustained load on some devices, log directly too
+constexpr const char* kTimingLogTag = "InferCoreTiming";
+using mono_clock_t = std::chrono::steady_clock;
+double elapsed_ms(mono_clock_t::time_point start) {
+    return std::chrono::duration<double, std::milli>(mono_clock_t::now() - start).count();
+}
+} // namespace
 
 llm_engine::llm_engine(engine_config& cfg) : cfg_(cfg) {}
 
@@ -136,7 +156,8 @@ backend_status llm_engine::load_model() {
         return backend_status::ERROR_MODEL_LOAD_FAILED;
     }
 
-    if (auto s = thread_pools_.init(cfg_.ctx_config.n_threads); s != backend_status::OK) {
+    const bool with_vision = !cfg_.model_config.projector_path.empty();
+    if (auto s = thread_pools_.init(cfg_.ctx_config.n_threads, with_vision); s != backend_status::OK) {
         state_.store(engine_state::ERROR);
         return s;
     }
@@ -161,6 +182,20 @@ backend_status llm_engine::load_model() {
     if (!chat_templates_.init(model_.get(), family_->chat_template_override)) {
         state_.store(engine_state::ERROR);
         return backend_status::ERROR_CONTEXT_CREATION_FAILED;
+    }
+
+    if (!cfg_.model_config.projector_path.empty()) {
+        mtmd_context_params mtmd_params = mtmd_context_params_default();
+        mtmd_params.use_gpu = false;
+        // mtmd has its own thread pool separate from llama's, so it needs the vision count too
+        const int vision_threads = thread_pools_.vision_thread_count();
+        mtmd_params.n_threads = vision_threads > 0 ? vision_threads : cfg_.ctx_config.n_threads;
+        mtmd_params.image_max_tokens = 256; // backstop in case an image skips ImageDownscaler
+        mtmd_ctx_.reset(mtmd_init_from_file(cfg_.model_config.projector_path.c_str(), model_.get(), mtmd_params));
+        if (!mtmd_ctx_) {
+            state_.store(engine_state::ERROR);
+            return backend_status::ERROR_VISION_NOT_SUPPORTED;
+        }
     }
 
     if (auto s = kv_.init(ctx_.get(), cfg_.ctx_config.batch_size); s != backend_status::OK) {
@@ -201,12 +236,22 @@ std::vector<llama_token> llm_engine::tokenize(const std::string& text, const boo
     return tokens;
 }
 
-backend_status llm_engine::chat(const std::string& input, const stream_sink& sink) {
+backend_status llm_engine::chat(const std::string& input, const stream_sink& sink,
+                                const std::vector<uint8_t>& image_bytes) {
     if (state_.load() != engine_state::READY) {
         return backend_status::ERROR_NOT_INITIALIZED;
     }
 
     std::lock_guard<std::mutex> lock(engine_mutex_);
+
+    if (!image_bytes.empty()) {
+        if (!mtmd_ctx_) {
+            return backend_status::ERROR_VISION_NOT_SUPPORTED;
+        }
+        state_.store(engine_state::PREFILLING);
+        thread_pools_.attach_vision(ctx_.get());
+        return chat_with_image_locked(input, image_bytes, sink);
+    }
 
     state_.store(engine_state::PREFILLING);
 
@@ -233,8 +278,78 @@ backend_status llm_engine::chat(const std::string& input, const stream_sink& sin
     return decode_loop_locked(*txn, sink);
 }
 
+backend_status llm_engine::chat_with_image_locked(const std::string& input, const std::vector<uint8_t>& image_bytes,
+                                                  const stream_sink& sink) {
+    trace_section image_turn_section("infercore_image_turn");
+    const auto t_turn_start = mono_clock_t::now();
+    discard_draft_locked();
+
+    const std::string marked_input = std::string(mtmd_get_marker(mtmd_ctx_.get())) + "\n" + input;
+    const std::string formatted =
+        chat_templates_.format_user_turn(cfg_.ctx_config.system_prompt, marked_input, "system");
+    if (formatted.empty()) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_PREFILL_FAILED;
+    }
+
+    const mtmd_helper_bitmap_wrapper bmp_wrapper = mtmd_helper_bitmap_init_from_buf(
+        mtmd_ctx_.get(), image_bytes.data(), image_bytes.size(), /*placeholder=*/false, mtmd_helper_init_opt_default());
+    std::unique_ptr<mtmd_bitmap, c_deleter<mtmd_bitmap_free>> bitmap_guard(bmp_wrapper.bitmap);
+    if (!bitmap_guard) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_IMAGE_LOAD_FAILED;
+    }
+
+    std::unique_ptr<mtmd_input_chunks, c_deleter<mtmd_input_chunks_free>> chunks_guard(mtmd_input_chunks_init());
+
+    const mtmd_input_text text{formatted.c_str(), formatted.size(), /*add_special=*/true, /*parse_special=*/true};
+    const mtmd_bitmap* bitmaps[] = {bitmap_guard.get()};
+    if (mtmd_tokenize(mtmd_ctx_.get(), chunks_guard.get(), &text, bitmaps, 1) != 0) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_IMAGE_LOAD_FAILED;
+    }
+
+    const size_t n_tokens = mtmd_helper_get_n_tokens(chunks_guard.get());
+    if (!kv_.can_fit(static_cast<int>(n_tokens))) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_CONTEXT_OVERFLOW;
+    }
+
+    std::optional<kv_cache::transaction> txn;
+    txn.emplace(kv_.begin_transaction());
+
+    llama_pos new_n_past = 0;
+    int32_t eval_ret = 0;
+    const double setup_ms = elapsed_ms(t_turn_start);
+    {
+        trace_section vision_encode_section("infercore_vision_encode");
+        const auto t_encode_start = mono_clock_t::now();
+        eval_ret = mtmd_helper_eval_chunks(mtmd_ctx_.get(), ctx_.get(), chunks_guard.get(), kv_.current_pos(),
+                                           /*seq_id=*/0, cfg_.ctx_config.batch_size,
+                                           /*logits_last=*/true, &new_n_past);
+        __android_log_print(ANDROID_LOG_INFO, kTimingLogTag,
+                            "vision encode+prefill: %.0fms (n_tokens=%zu, setup=%.0fms, ret=%d)",
+                            elapsed_ms(t_encode_start), n_tokens, setup_ms, eval_ret);
+    }
+    if (eval_ret != 0) {
+        state_.store(engine_state::READY);
+        return backend_status::ERROR_IMAGE_LOAD_FAILED;
+    }
+    kv_.set_pos(static_cast<int>(new_n_past));
+
+    thread_pools_.attach_generation(ctx_.get()); // back to the small pool for decode
+
+    if (tools_.active()) {
+        tools_.begin_turn(kv_.current_pos());
+    }
+
+    return decode_loop_locked(*txn, sink);
+}
+
 backend_status llm_engine::decode_loop_locked(kv_cache::transaction& txn, const stream_sink& sink) {
     state_.store(engine_state::DECODING);
+    trace_section decode_loop_section("infercore_decode_loop");
+    const auto t_decode_start = mono_clock_t::now();
 
     const llama_vocab* vocab = llama_model_get_vocab(model_.get());
     const int cfg_max_gen = cfg_.ctx_config.max_gen_tokens > 0 ? cfg_.ctx_config.max_gen_tokens : kv_.context_budget();
@@ -260,7 +375,9 @@ backend_status llm_engine::decode_loop_locked(kv_cache::transaction& txn, const 
         }
     };
 
+    int generated = 0;
     for (int i = 0; i < budget; ++i) {
+        generated = i + 1;
         if (state_.load() == engine_state::CANCELLED) {
             if (commit_on_exit)
                 txn.commit();
@@ -316,6 +433,10 @@ backend_status llm_engine::decode_loop_locked(kv_cache::transaction& txn, const 
     } else if (tools_.tool_invoked() && family_ && family_->supports_kv_rollback) {
         (void) kv_.truncate_to(tools_.turn_anchor_pos());
     }
+
+    const double decode_ms = elapsed_ms(t_decode_start);
+    __android_log_print(ANDROID_LOG_INFO, kTimingLogTag, "token generation: %.0fms for %d tokens (%.1f tok/s)",
+                        decode_ms, generated, generated > 0 ? (generated * 1000.0 / decode_ms) : 0.0);
 
     state_.store(engine_state::READY);
     return backend_status::OK;

@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -19,14 +22,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import com.example.infercore.domain.inference.InferenceState
 import com.example.infercore.ui.chat.ChatScreenTokens
+import com.example.infercore.ui.chat.attachment.AttachmentStatus
+import com.example.infercore.ui.chat.attachment.ChatAttachment
+import com.example.infercore.ui.chat.attachment.ImageAttachment
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
 fun ChatInputBar(
     inputText: String, inferenceState: InferenceState,
+    attachment: ChatAttachment?,
+    canAttachImage: Boolean,
     onInputChange: (String) -> Unit,
+    onAttachImage: () -> Unit,
+    onRemoveImage: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     tokens: ChatScreenTokens,
@@ -60,7 +72,28 @@ fun ChatInputBar(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(tokens.inputSpacing),
         ) {
+            attachment?.let { current ->
+                when (current) {
+                    is ImageAttachment -> AttachedImagePreview(
+                        imageUri = current.uri,
+                        isProcessing = current.status == AttachmentStatus.PROCESSING,
+                        onRemove = onRemoveImage,
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val attachEnabled = inputEnabled && canAttachImage
+                IconButton(onClick = onAttachImage, enabled = attachEnabled) {
+                    Icon(
+                        painterResource(AppIcons.AddPhoto),
+                        contentDescription = "Attach image",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (attachEnabled) 1f else InferCoreTheme.alpha.subtle,
+                        ),
+                        modifier = Modifier.size(dimens.iconSizeLg),
+                    )
+                }
+                Spacer(Modifier.width(dimens.spaceXs))
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = onInputChange,

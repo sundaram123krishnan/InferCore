@@ -7,12 +7,14 @@ import androidx.core.net.toUri
 import com.example.infercore.data.model.transport.HttpDownloader
 import com.example.infercore.data.model.transport.LocalFileImporter
 import com.example.infercore.data.model.transport.resolveDisplayName
+import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelCatalogApi
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.model.ModelSource
 import com.example.infercore.domain.model.ModelStorage
 import com.example.infercore.domain.model.ModelsDownload
+import com.example.infercore.domain.model.PartProgress
 import com.example.infercore.domain.util.parseQuantization
 import com.example.infercore.services.download.DownloadController
 import com.example.infercore.services.download.DownloadNotifications
@@ -22,6 +24,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,29 +76,9 @@ internal class ModelsDownloadImpl @Inject constructor(
             DownloadService.start(context)
 
             try {
-                val raw = when (source) {
-                    is ModelSource.Url -> httpDownloader.download(id, source, storedName)
-                    is ModelSource.LocalFile ->
-                        localImporter.import(id, source.uriString, storedName, source)
-                }
-
-                raw.collect { state ->
-                    _activeDownloads.update { it + (id to state) }
-                    when (state) {
-                        is DownloadState.Downloading -> notifications.showItem(id, state)
-                        is DownloadState.Completed -> {
-                            storage.register(recordFor(state))
-                            metaStore.remove(id)
-                            _activeDownloads.update { it - id }
-                            notifications.removeItem(id)
-                            refreshInstalled()
-                        }
-                        is DownloadState.Failed -> {
-                            metaStore.save(id, source, DownloadStatus.FAILED, state.message)
-                            notifications.removeItem(id)
-                        }
-                        is DownloadState.Cancelled, is DownloadState.Starting -> Unit
-                    }
+                when (source) {
+                    is ModelSource.Url -> runUrlAcquire(id, source, storedName)
+                    is ModelSource.LocalFile -> runImportAcquire(id, source, storedName)
                 }
             } finally {
                 activeJobs.remove(id)
@@ -123,7 +107,11 @@ internal class ModelsDownloadImpl @Inject constructor(
         // remove the part files
         val stored = storage.resolve(storage.storedName(id)).path
         File("$stored.part").delete()
-        File("$stored.part.etag").delete()
+        DownloadPart.entries.filter { it != DownloadPart.Model }.forEach { part ->
+            val aux = storage.storedAuxPath(id, part)
+            File("$aux.part").delete()
+            File(aux).delete()
+        }
         _activeDownloads.update { it - id }
         notifications.removeItem(id)
         stopServiceIfIdle()
@@ -138,13 +126,123 @@ internal class ModelsDownloadImpl @Inject constructor(
         return deleted
     }
 
+    private suspend fun runUrlAcquire(id: String, source: ModelSource.Url, storedName: String) {
+        val auxUrls = (source as? ModelSource.Url.HuggingFace)?.info?.auxiliaryUrls.orEmpty()
+        val expected = buildSet {
+            add(DownloadPart.Model)
+            addAll(auxUrls.keys)
+        }
+        val progress = CombinedProgress(id, source, expected)
+
+        coroutineScope {
+            val modelPart = async { collectPart(id, source, storedName, progress, DownloadPart.Model) }
+            val auxParts = auxUrls.map { (part, url) ->
+                val name = File(storage.storedAuxPath(id, part)).relativeTo(storage.modelsDir).path
+                part to async {
+                    collectPart(auxDownloadId(id, part), ModelSource.Url.External(url), name, progress, part)
+                }
+            }
+
+            when (val model = modelPart.await()) {
+                is DownloadState.Completed -> {
+                    val auxPaths = auxParts.mapNotNull { (part, deferred) ->
+                        (deferred.await() as? DownloadState.Completed)?.let { part to storage.storedAuxPath(id, part) }
+                    }.toMap()
+                    finishCompleted(id, model, auxPaths)
+                }
+                is DownloadState.Failed -> {
+                    auxParts.forEach { it.second.cancel() }
+                    finishFailed(id, source, model.message)
+                }
+                else -> auxParts.forEach { it.second.cancel() }
+            }
+        }
+    }
+
+    private suspend fun runImportAcquire(id: String, source: ModelSource.LocalFile, storedName: String) {
+        localImporter.import(id, source.uriString, storedName, source).collect { state ->
+            when (state) {
+                is DownloadState.Downloading -> {
+                    _activeDownloads.update { it + (id to state) }
+                    notifications.showItem(id, state)
+                }
+                is DownloadState.Completed -> finishCompleted(id, state, auxPaths = emptyMap())
+                is DownloadState.Failed -> finishFailed(id, source, state.message)
+                is DownloadState.Cancelled, is DownloadState.Starting -> Unit
+            }
+        }
+    }
+
+    private suspend fun collectPart(
+        downloadId: String, source: ModelSource.Url, storedName: String,
+        progress: CombinedProgress, part: DownloadPart,
+    ): DownloadState {
+        var outcome: DownloadState = DownloadState.Failed(downloadId, source, "No result")
+        httpDownloader.download(downloadId, source, storedName, part).collect { state ->
+            when (state) {
+                is DownloadState.Downloading -> {
+                    val combined = progress.update(part, state.bytesDone, state.totalBytes, state.mbps)
+                    if (combined != null) {
+                        _activeDownloads.update { it + (combined.id to combined) }
+                        notifications.showItem(combined.id, combined)
+                    }
+                }
+                is DownloadState.Completed -> outcome = state
+                is DownloadState.Failed -> outcome = state
+                is DownloadState.Cancelled, is DownloadState.Starting -> Unit
+            }
+        }
+        return outcome
+    }
+
+    private fun finishCompleted(
+        id: String, model: DownloadState.Completed, auxPaths: Map<DownloadPart, String>,
+    ) {
+        storage.register(recordFor(model, auxPaths))
+        metaStore.remove(id)
+        _activeDownloads.update { it - id }
+        notifications.removeItem(id)
+        refreshInstalled()
+    }
+
+    private fun finishFailed(id: String, source: ModelSource, message: String) {
+        _activeDownloads.update { it + (id to DownloadState.Failed(id, source, message)) }
+        metaStore.save(id, source, DownloadStatus.FAILED, message)
+        notifications.removeItem(id)
+    }
+
+    private fun auxDownloadId(id: String, part: DownloadPart): String = "$id#${part.name}"
+
+    private class CombinedProgress(
+        private val id: String,
+        private val source: ModelSource,
+        private val expected: Set<DownloadPart>,
+    ) {
+        private val parts = HashMap<DownloadPart, PartProgress>()
+
+        @Synchronized
+        fun update(
+            part: DownloadPart, done: Long, total: Long, mbps: Double,
+        ): DownloadState.Downloading? {
+            parts[part] = PartProgress(part, done, total, mbps)
+            if (!parts.keys.containsAll(expected)) return null
+            return DownloadState.Downloading(
+                id = id,
+                source = source,
+                parts = parts.values.sortedBy { it.part.ordinal },
+            )
+        }
+    }
+
     override fun cancelOne(id: String) = cancelDownload(id)
 
     override fun cancelAll() {
         activeJobs.keys.toList().forEach { cancelDownload(it) }
     }
 
-    private fun recordFor(state: DownloadState.Completed): ModelInfo {
+    private fun recordFor(
+        state: DownloadState.Completed, auxPaths: Map<DownloadPart, String> = emptyMap(),
+    ): ModelInfo {
         val source = state.source
         val hf = (source as? ModelSource.Url.HuggingFace)?.info
         return ModelInfo(
@@ -157,12 +255,17 @@ internal class ModelsDownloadImpl @Inject constructor(
             quantization = hf?.quantization ?: parseQuantization(state.fileName),
             localPath = state.localPath,
             providerIconUrl = hf?.providerIconUrl,
+            auxiliaryUrls = hf?.auxiliaryUrls.orEmpty(),
+            auxiliaryPaths = auxPaths,
         )
     }
 
     private fun stopJob(id: String) {
         activeJobs.remove(id)?.cancel()
         httpDownloader.cancel(id)
+        DownloadPart.entries.filter { it != DownloadPart.Model }.forEach {
+            httpDownloader.cancel(auxDownloadId(id, it))
+        }
     }
 
     private fun refreshInstalled() {
@@ -174,7 +277,7 @@ internal class ModelsDownloadImpl @Inject constructor(
     }
 
     private fun indeterminateItem(id: String, source: ModelSource) =
-        DownloadState.Downloading(id, source, bytesDone = 0L, totalBytes = 0L, mbps = 0.0)
+        DownloadState.Downloading(id, source, listOf(PartProgress(DownloadPart.Model, 0L, 0L, 0.0)))
 
     private fun ModelSource.withResolvedName(): ModelSource =
         if (this is ModelSource.LocalFile && fileName == null) {

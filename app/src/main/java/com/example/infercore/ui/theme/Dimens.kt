@@ -27,6 +27,9 @@ data class InferCoreDimens(
     val chatBubbleMaxWidth: Dp = 320.dp,
     val chatInputInnerPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
     val chatInputSpacing: Dp = 10.dp,
+    val chatAttachmentPreviewSize: Dp = 64.dp,
+    val chatAttachmentRemoveSize: Dp = 20.dp,
+    val chatMessageImageHeight: Dp = 180.dp,
 
     val messageBlockSpacing: Dp = 8.dp,
 

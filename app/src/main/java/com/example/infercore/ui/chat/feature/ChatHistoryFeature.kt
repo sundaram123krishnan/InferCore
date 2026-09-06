@@ -19,10 +19,11 @@ class ChatHistoryFeature {
     private val _state = MutableStateFlow(ChatHistoryState())
     val state: StateFlow<ChatHistoryState> = _state.asStateFlow()
 
-    fun appendUserAndPendingAssistant(userText: String): Long {
+    fun appendUserAndPendingAssistant(userText: String, imageUri: String? = null): Long {
         val userMessage = ChatMessage(
             role = ChatRole.User,
             segments = listOf(MessageSegment.Content(userText)),
+            imageUri = imageUri,
         )
         val assistantMessage =
             ChatMessage(role = ChatRole.Assistant, messageState = MessageState.Chat.Thinking)

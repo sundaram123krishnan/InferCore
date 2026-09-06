@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "com.example.infercore.core"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 27

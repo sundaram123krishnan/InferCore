@@ -40,5 +40,6 @@ internal suspend fun streamToFile(
         }
         output.flush()
     }
+    onProgress(TransferProgress(bytesDone, totalBytes, 0.0))
     return bytesDone
 }

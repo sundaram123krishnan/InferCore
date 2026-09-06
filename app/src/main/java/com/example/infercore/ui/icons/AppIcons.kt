@@ -23,6 +23,7 @@ object AppIcons {
     @DrawableRes val CloudOff = R.drawable.ic_cloud_off
     @DrawableRes val Link = R.drawable.ic_link
     @DrawableRes val FileOpen = R.drawable.ic_file_open
+    @DrawableRes val AddPhoto = R.drawable.ic_add_photo
     @DrawableRes val Psychology = R.drawable.ic_psychology
     @DrawableRes val Build = R.drawable.ic_build
     @DrawableRes val KeyboardArrowDown = R.drawable.ic_keyboard_arrow_down

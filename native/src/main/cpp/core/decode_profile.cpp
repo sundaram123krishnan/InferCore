@@ -19,8 +19,10 @@ decode_profile decode_profile::build(const common_chat_params& params, const std
     to_id_set(params.preserved_tokens, profile.preserved_ids);
     to_id_set(params.additional_stops, profile.stop_ids);
 
-    if (!params.thinking_start_tag.empty() && !params.thinking_end_tag.empty()) {
-        profile.segments.push_back({params.thinking_start_tag, params.thinking_end_tag, segment_sink::reasoning});
+    if (!params.thinking_start_tag.empty() && !params.thinking_end_tags.empty()) {
+        // segment_def only tracks one close marker; models are expected to emit the first configured tag.
+        profile.segments.push_back(
+            {params.thinking_start_tag, params.thinking_end_tags.front(), segment_sink::reasoning});
         if (utils::ends_with_ignoring_trailing_ws(params.prompt, params.thinking_start_tag)) {
             profile.initial_sink = segment_sink::reasoning;
         }

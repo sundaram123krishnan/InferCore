@@ -20,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.infercore.domain.model.ModelInfo
+import com.example.infercore.domain.model.modality
 import com.example.infercore.ui.components.BadgeVariant
 import com.example.infercore.ui.components.ProgressRing
 import com.example.infercore.ui.components.ProviderAvatar
@@ -94,7 +95,7 @@ fun CatalogCard(
             horizontalArrangement = Arrangement.spacedBy(dimens.spaceXs),
             verticalArrangement = Arrangement.spacedBy(dimens.spaceXxs),
         ) {
-            ModelMetaChips(info.sizeBytes, info.quantization)
+            ModelMetaChips(info.sizeBytes, info.quantization, modality = info.modality)
             CatalogStatusChip(status)
         }
     }

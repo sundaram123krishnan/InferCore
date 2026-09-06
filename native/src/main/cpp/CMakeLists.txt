@@ -14,6 +14,8 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_MTMD ON CACHE BOOL "Build the mtmd multimodal library" FORCE)
+set(MTMD_VIDEO OFF CACHE BOOL "Disable video support in mtmd (no ffmpeg on-device)" FORCE)
 
 add_subdirectory(${LLAMA_DIR} llama_build)
 
@@ -55,12 +57,14 @@ target_include_directories(infercore PRIVATE
         ${LLAMA_DIR}/common
         ${LLAMA_DIR}/vendor
         ${LLAMA_DIR}
+        ${LLAMA_DIR}/tools/mtmd
 )
 
 target_link_libraries(infercore
         PRIVATE
         llama
         llama-common
+        mtmd
         ggml
         android
         log

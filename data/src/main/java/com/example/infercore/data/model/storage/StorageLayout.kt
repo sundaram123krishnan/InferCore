@@ -16,5 +16,7 @@ internal class StorageLayout @Inject constructor(
         (external ?: File(context.filesDir, "models")).apply { mkdirs() }
     }
 
+    val auxDir: File by lazy { File(modelsDir, "aux").apply { mkdirs() } }
+
     val metadataDir: File get() = modelsDir
 }

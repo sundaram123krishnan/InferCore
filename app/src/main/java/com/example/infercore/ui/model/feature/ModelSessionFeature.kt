@@ -6,6 +6,7 @@ import com.example.infercore.domain.inference.BackendConfig
 import com.example.infercore.domain.inference.BackendType
 import com.example.infercore.domain.inference.InferenceResult
 import com.example.infercore.domain.inference.InferenceState
+import com.example.infercore.domain.model.DownloadPart
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.tools.ToolId
 import com.example.infercore.domain.usecase.model.LoadModelUseCase
@@ -87,6 +88,7 @@ class ModelSessionFeature(
                     backendType = current.backendType,
                     enableDraftPrefill = enableDraftPrefill,
                     toolsJson = toolsJsonFor(selection).ifBlank { null },
+                    projectorPath = model.auxiliaryPaths[DownloadPart.Projector],
                 ),
             )
             if (result is InferenceResult.Failure) {

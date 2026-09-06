@@ -2,8 +2,15 @@
 
 llama_model_params to_llama_model_params(const llm_model_config& cfg) {
     llama_model_params mparams = llama_model_default_params();
-    mparams.use_mmap = cfg.use_mmap;
-    mparams.use_mlock = cfg.use_mlock;
+    if (cfg.use_mmap && cfg.use_mlock) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MMAP_MLOCK;
+    } else if (cfg.use_mlock) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MLOCK;
+    } else if (cfg.use_mmap) {
+        mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
+    } else {
+        mparams.load_mode = LLAMA_LOAD_MODE_NONE;
+    }
     mparams.check_tensors = cfg.check_tensors;
     return mparams;
 }
@@ -23,10 +30,11 @@ llama_context_params to_llama_context_params(const llm_ctx_config& cfg) {
 }
 
 engine_config default_engine_config(std::string_view model_path, bool enable_draft,
-                                    std::string_view system_session_cache) {
+                                    std::string_view system_session_cache, std::string_view projector_path) {
     engine_config cfg{};
 
     cfg.model_config.model_path = std::string(model_path);
+    cfg.model_config.projector_path = std::string(projector_path);
     cfg.model_config.use_mmap = true;
     cfg.model_config.use_mlock = false;
     cfg.model_config.check_tensors = false;
@@ -34,7 +42,7 @@ engine_config default_engine_config(std::string_view model_path, bool enable_dra
     cfg.ctx_config.n_ctx = 512; // TODO: Decide it later
     cfg.ctx_config.batch_size = 256;
     cfg.ctx_config.ubatch_size = 256;
-    // TODO: auto-detect performance cores and pin the thread pool to them.
+    // text gen is memory-bound, more threads don't help much; vision gets its own pool (attach_vision)
     cfg.ctx_config.n_threads = 2;
     cfg.ctx_config.seed = -1;
     cfg.ctx_config.temperature = 0.7f;

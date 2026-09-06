@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.example.infercore"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.example.infercore"

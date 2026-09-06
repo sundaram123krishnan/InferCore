@@ -1,12 +1,16 @@
 package com.example.infercore.ui.model.card
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
@@ -18,18 +22,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.infercore.domain.model.DownloadState
 import com.example.infercore.domain.model.ModelSource
+import com.example.infercore.domain.model.PartProgress
 import com.example.infercore.domain.model.displayFileName
 import com.example.infercore.ui.components.BadgeChip
 import com.example.infercore.ui.components.BadgeVariant
 import com.example.infercore.ui.components.ProviderAvatar
 import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
+import com.example.infercore.ui.util.downloadPartLabel
 import com.example.infercore.ui.util.formatProgressLine
 
 @Composable
@@ -96,6 +104,10 @@ fun DownloadCard(
                 modifier = Modifier.fillMaxWidth(),
                 trackColor = scheme.surfaceContainerHighest,
             )
+            if (state.isMultiPart) {
+                Spacer(Modifier.height(dimens.spaceXs))
+                DownloadPartChips(state.parts)
+            }
             Spacer(Modifier.height(dimens.spaceXs))
             Text(
                 text = formatProgressLine(state),
@@ -150,6 +162,54 @@ private fun DownloadStatus(state: DownloadState) {
         )
 
         is DownloadState.Completed -> BadgeChip("Done", variant = BadgeVariant.SUCCESS)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DownloadPartChips(parts: List<PartProgress>) {
+    val dimens = InferCoreTheme.dimens
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(dimens.spaceXs),
+        verticalArrangement = Arrangement.spacedBy(dimens.spaceXxs),
+    ) {
+        parts.forEach { PartStatusChip(it) }
+    }
+}
+
+@Composable
+private fun PartStatusChip(part: PartProgress) {
+    val dimens = InferCoreTheme.dimens
+    val scheme = MaterialTheme.colorScheme
+    val done = part.isComplete
+    val fg = if (done) InferCoreTheme.colors.success else scheme.onSurfaceVariant
+    val bg = if (done) {
+        InferCoreTheme.colors.success.copy(alpha = InferCoreTheme.alpha.fill)
+    } else {
+        scheme.surfaceContainerHighest
+    }
+    Row(
+        modifier = Modifier
+            .clip(InferCoreTheme.shapes.chip)
+            .background(bg)
+            .padding(horizontal = dimens.spaceSm, vertical = dimens.spaceXxs),
+        horizontalArrangement = Arrangement.spacedBy(dimens.spaceXxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (done) {
+            Icon(
+                painterResource(AppIcons.CheckCircle),
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(dimens.iconSizeSm),
+            )
+        }
+        Text(
+            text = if (done) downloadPartLabel(part.part) else "${downloadPartLabel(part.part)} ${part.percent}%",
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            maxLines = 1,
+        )
     }
 }
 

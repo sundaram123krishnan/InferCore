@@ -112,6 +112,7 @@ class NativeInferenceGateway(
                 enableDraftPrefill = config.enableDraftPrefill,
                 systemSessionCachePath = config.systemSessionCachePath,
                 toolsJson = config.toolsJson,
+                projectorPath = config.projectorPath,
                 callback = callback
             )
         }
@@ -153,8 +154,8 @@ class NativeInferenceGateway(
         }
     }
 
-    override fun generateStream(prompt: String): Flow<GenerationEvent> =
-        runGeneration { callback -> engine.generate(prompt, callback) }
+    override fun generateStream(prompt: String, imageBytes: ByteArray?): Flow<GenerationEvent> =
+        runGeneration { callback -> engine.generate(prompt, imageBytes, callback) }
 
     override fun submitToolResult(
         toolName: String, toolCallId: String, result: String,

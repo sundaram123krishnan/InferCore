@@ -9,6 +9,7 @@
 
 struct llm_model_config {
     std::string model_path;
+    std::string projector_path; // mmproj path, empty if the model has no vision support
     bool use_mmap;
     bool use_mlock;
     bool check_tensors;
@@ -43,6 +44,6 @@ common_params_sampling to_sampler_params(const llm_ctx_config& cfg);
 
 // TODO: replace with values forwarded from the Kotlin side.
 engine_config default_engine_config(std::string_view model_path, bool enable_draft,
-                                    std::string_view system_session_cache);
+                                    std::string_view system_session_cache, std::string_view projector_path = {});
 
 #endif // INFERCORE_ENGINE_CONFIG_H

@@ -22,20 +22,29 @@ struct prefill_thread_pools {
     ggml_threadpool_ptr prefill_thread_pool;
 };
 
+struct vision_thread_pools {
+    int vision_threads{0};
+    ggml_threadpool_ptr vision_thread_pool;
+};
+
 struct thread_pool_consumers {
     generation_thread_pools generation_pool;
     prefill_thread_pools prefill_pool;
+    vision_thread_pools vision_pool;
 };
 
 class thread_pools_mgr {
   public:
     thread_pools_mgr() = default;
-    backend_status init(int requested_threads);
+    backend_status init(int requested_threads, bool with_vision = false);
     void attach_generation(llama_context* ctx);
     void attach_prefill(llama_context* ctx);
+    void attach_vision(llama_context* ctx); // all cores, image encode is compute-bound not memory-bound
     bool ready() const noexcept {
         return pools_.generation_pool.generation_thread_pool && pools_.prefill_pool.prefill_thread_pool;
     }
+
+    int vision_thread_count() const noexcept { return pools_.vision_pool.vision_threads; }
 
   private:
     thread_pool_consumers pools_;
