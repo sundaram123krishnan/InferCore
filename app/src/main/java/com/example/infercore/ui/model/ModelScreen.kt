@@ -21,6 +21,7 @@ import com.example.infercore.ui.model.card.PasteUrlDialog
 import com.example.infercore.ui.model.sections.ModelImportActions
 import com.example.infercore.ui.model.sections.ModelSearch
 import com.example.infercore.ui.model.sections.downloadsSection
+import com.example.infercore.ui.model.sections.embeddingModelSection
 import com.example.infercore.ui.model.sections.emptyHomeSection
 import com.example.infercore.ui.model.sections.installedModelsSection
 import com.example.infercore.ui.model.sections.searchResultsSection
@@ -88,13 +89,22 @@ fun ModelScreen(modifier: Modifier = Modifier, viewModel: ModelViewModel = hiltV
         )
 
         installedModelsSection(
-            installedModels = uiState.installedModels,
+            chatModels = uiState.chatModels,
             activeModelPath = uiState.session.modelPath,
             onDelete = { deleteTarget = it },
         )
 
+        embeddingModelSection(
+            installed = uiState.embeddingModel,
+            recommended = viewModel.recommendedEmbeddingModel,
+            ready = uiState.embeddingModelReady,
+            download = uiState.downloads[viewModel.recommendedEmbeddingModel.id],
+            onDownload = viewModel::downloadRecommendedEmbeddingModel,
+            onDelete = { deleteTarget = it },
+        )
+
         emptyHomeSection(
-            visible = uiState.installedModels.isEmpty() &&
+            visible = uiState.chatModels.isEmpty() &&
                 uiState.searchQuery.isBlank() &&
                 uiState.downloads.isEmpty(),
             topGap = dimens.spaceXxl,

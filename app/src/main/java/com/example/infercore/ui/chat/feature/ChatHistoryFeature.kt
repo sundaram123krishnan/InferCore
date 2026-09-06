@@ -2,6 +2,7 @@ package com.example.infercore.ui.chat.feature
 
 import com.example.infercore.ui.chat.ChatMessage
 import com.example.infercore.ui.chat.ChatRole
+import com.example.infercore.ui.chat.MessageAttachment
 import com.example.infercore.ui.chat.MessageSegment
 import com.example.infercore.ui.chat.MessageState
 import com.example.infercore.ui.chat.ToolCallState
@@ -19,11 +20,11 @@ class ChatHistoryFeature {
     private val _state = MutableStateFlow(ChatHistoryState())
     val state: StateFlow<ChatHistoryState> = _state.asStateFlow()
 
-    fun appendUserAndPendingAssistant(userText: String, imageUri: String? = null): Long {
+    fun appendUserAndPendingAssistant(userText: String, attachment: MessageAttachment? = null): Long {
         val userMessage = ChatMessage(
             role = ChatRole.User,
             segments = listOf(MessageSegment.Content(userText)),
-            imageUri = imageUri,
+            attachment = attachment,
         )
         val assistantMessage =
             ChatMessage(role = ChatRole.Assistant, messageState = MessageState.Chat.Thinking)

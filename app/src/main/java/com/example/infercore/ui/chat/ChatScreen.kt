@@ -7,9 +7,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.infercore.domain.rag.DocumentFormat
+import com.example.infercore.ui.chat.attachment.AttachmentKind
 
 @Composable
 fun ChatScreen(modifier: Modifier = Modifier, viewModel: ChatViewModel = hiltViewModel()) {
@@ -19,9 +21,11 @@ fun ChatScreen(modifier: Modifier = Modifier, viewModel: ChatViewModel = hiltVie
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) viewModel.attachImage(uri.toString())
-    }
+    ) { uri -> if (uri != null) viewModel.attachImage(uri.toString()) }
+
+    val documentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) viewModel.attachDocument(uri.toString()) }
 
     LaunchedEffect(uiState.messages.size, uiState.messages.lastOrNull()) {
         if (uiState.messages.isNotEmpty()) {
@@ -34,12 +38,18 @@ fun ChatScreen(modifier: Modifier = Modifier, viewModel: ChatViewModel = hiltVie
         listState = listState,
         tokens = tokens,
         onInputChange = viewModel::updateInputText,
-        onAttachImage = {
-            imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        onAttach = { kind ->
+            when (kind) {
+                AttachmentKind.IMAGE ->
+                    imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+                AttachmentKind.DOCUMENT ->
+                    documentPicker.launch(DocumentFormat.PICKABLE_MIME_TYPES.toTypedArray())
+            }
         },
-        onRemoveImage = viewModel::removeAttachment,
+        onRemoveAttachment = viewModel::removeAttachment,
         onSend = viewModel::sendMessage,
         onStop = viewModel::cancelGeneration,
-        modifier = modifier
+        modifier = modifier,
     )
 }

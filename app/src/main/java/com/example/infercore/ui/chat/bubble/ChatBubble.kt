@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -17,13 +19,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import coil3.compose.SubcomposeAsyncImage
 import com.example.infercore.ui.chat.ChatMessage
 import com.example.infercore.ui.chat.ChatRole
 import com.example.infercore.ui.chat.ChatScreenTokens
+import com.example.infercore.ui.chat.MessageAttachment
 import com.example.infercore.ui.chat.MessageSegment
 import com.example.infercore.ui.chat.MessageState
 import com.example.infercore.ui.chat.contentText
+import com.example.infercore.ui.icons.AppIcons
 import com.example.infercore.ui.theme.InferCoreTheme
 
 @Composable
@@ -68,9 +74,9 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
             modifier = Modifier.padding(tokens.bubblePadding),
             verticalArrangement = Arrangement.spacedBy(dimens.messageBlockSpacing),
         ) {
-            message.imageUri?.let { uri ->
-                SubcomposeAsyncImage(
-                    model = uri,
+            when (val attachment = message.attachment) {
+                is MessageAttachment.Image -> SubcomposeAsyncImage(
+                    model = attachment.uri,
                     contentDescription = "Attached image",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -81,6 +87,10 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
                     loading = {},
                     error = {},
                 )
+
+                is MessageAttachment.Document -> MessageDocumentChip(name = attachment.name)
+
+                null -> Unit
             }
             if (text.isNotEmpty()) {
                 Text(
@@ -89,6 +99,34 @@ private fun UserBubble(message: ChatMessage, tokens: ChatScreenTokens) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MessageDocumentChip(name: String) {
+    val dimens = InferCoreTheme.dimens
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = InferCoreTheme.shapes.chip,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = dimens.spaceMd, vertical = dimens.spaceSm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm),
+        ) {
+            Icon(
+                painterResource(AppIcons.FileOpen),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(dimens.iconSizeMd),
+            )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
         }
     }
 }

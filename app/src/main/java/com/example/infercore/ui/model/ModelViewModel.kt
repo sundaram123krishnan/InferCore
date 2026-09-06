@@ -5,9 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.infercore.core.DispatcherProvider
 import com.example.infercore.core.logging.Logger
 import com.example.infercore.domain.inference.InferenceGateway
+import com.example.infercore.domain.model.InstalledModel
 import com.example.infercore.domain.model.ModelInfo
 import com.example.infercore.domain.model.ModelSource
 import com.example.infercore.domain.model.ModelsDownload
+import com.example.infercore.domain.rag.EmbeddingGateway
+import com.example.infercore.domain.rag.EmbeddingModelRegistry
 import com.example.infercore.domain.tools.ToolRegistry
 import com.example.infercore.tools.ToolSelectionStore
 import com.example.infercore.domain.usecase.model.LoadModelUseCase
@@ -36,11 +39,16 @@ import kotlinx.coroutines.launch
 class ModelViewModel @Inject constructor(
     private val inferenceGateway: InferenceGateway,
     private val modelsDownload: ModelsDownload,
+    private val embeddingModelRegistry: EmbeddingModelRegistry,
+    embeddingGateway: EmbeddingGateway,
     private val dispatchers: DispatcherProvider,
     @param:Named("ModelLogger") private val logger: Logger,
     toolRegistry: ToolRegistry,
     toolSelectionStore: ToolSelectionStore,
 ) : ViewModel() {
+
+    /** The recommended embedding model (for the "Embedding model" section's download card). */
+    val recommendedEmbeddingModel: ModelInfo get() = embeddingModelRegistry.recommended
 
     private val sessionFeature = ModelSessionFeature(
         observeInferenceState = ObserveInferenceStateUseCase(inferenceGateway),
@@ -81,6 +89,8 @@ class ModelViewModel @Inject constructor(
             searchState = search,
             downloads = downloads,
         )
+    }.combine(embeddingGateway.isReady) { state, embeddingReady ->
+        state.copy(embeddingModelReady = embeddingReady)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ModelUiState())
 
     init {
@@ -95,7 +105,7 @@ class ModelViewModel @Inject constructor(
         query.value = ""
     }
 
-    fun selectModel(model: ModelInfo) {
+    fun selectModel(model: InstalledModel.Chat) {
         sessionFeature.selectModel(model, viewModelScope)
     }
 
@@ -105,6 +115,10 @@ class ModelViewModel @Inject constructor(
 
     fun startAcquire(source: ModelSource) {
         modelsDownload.acquire(source)
+    }
+
+    fun downloadRecommendedEmbeddingModel() {
+        modelsDownload.acquire(ModelSource.Url.HuggingFace(embeddingModelRegistry.recommended))
     }
 
     fun cancelDownload(id: String) {

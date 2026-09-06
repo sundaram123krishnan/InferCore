@@ -53,7 +53,7 @@ data class ChatMessage(
     val role: ChatRole,
     val segments: List<MessageSegment> = emptyList(),
     val messageState: MessageState = MessageState.Idle,
-    val imageUri: String? = null,
+    val attachment: MessageAttachment? = null,
 )
 
 fun ChatMessage.contentText(): String =
