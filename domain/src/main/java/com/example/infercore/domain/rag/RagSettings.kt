@@ -13,6 +13,7 @@ data class RagSettings(
     val chunking: ChunkingConfig = ChunkingConfig(),
     val retrieval: RetrievalTuning = RetrievalTuning(),
     val refinement: RefinementConfig = RefinementConfig(),
+    val cache: RetrievalCacheConfig = RetrievalCacheConfig(),
 ) {
     fun requestFor(queryText: String, queryEmbedding: FloatArray, scope: Set<DocumentId>? = null) =
         RetrievalRequest(
@@ -44,6 +45,22 @@ data class RetrievalTuning(
 ) {
     init {
         require(topK in 1..candidatePoolSize) { "topK must be in 1..candidatePoolSize" }
+    }
+}
+
+/**
+ * Retrieval-result cache ([RetrievalCache]) tuning. `enabled = false` isolates
+ * the pipeline for the "cold retrieval" measurement.
+ */
+data class RetrievalCacheConfig(
+    val enabled: Boolean = true,
+    val capacity: Int = 32,
+    val similarityThreshold: Float = 0.96f,
+    val ttlMillis: Long = 10 * 60 * 1000,
+) {
+    init {
+        require(capacity > 0) { "capacity must be > 0" }
+        require(similarityThreshold in 0f..1f) { "similarityThreshold must be in 0f..1f" }
     }
 }
 

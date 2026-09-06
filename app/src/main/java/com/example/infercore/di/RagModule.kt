@@ -7,6 +7,7 @@ import com.example.infercore.domain.rag.DocumentSourceFactory
 import com.example.infercore.domain.rag.DocumentStore
 import com.example.infercore.domain.rag.EmbeddingGateway
 import com.example.infercore.domain.rag.RagSettingsProvider
+import com.example.infercore.domain.rag.RetrievalCache
 import com.example.infercore.domain.rag.RetrievalRefiner
 import com.example.infercore.domain.tools.Tool
 import com.example.infercore.domain.usecase.rag.AddDocumentUseCase
@@ -50,7 +51,8 @@ object RagModule {
         index: DocumentIndex,
         refiner: RetrievalRefiner,
         settings: RagSettingsProvider,
-    ): SearchDocumentsUseCase = SearchDocumentsUseCase(embeddings, index, refiner, settings)
+        cache: RetrievalCache,
+    ): SearchDocumentsUseCase = SearchDocumentsUseCase(embeddings, index, refiner, settings, cache)
 
     @Provides
     fun provideAddDocumentUseCase(

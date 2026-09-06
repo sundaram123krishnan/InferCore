@@ -1,5 +1,6 @@
 package com.example.infercore.data.rag.di
 
+import com.example.infercore.data.rag.cache.InMemoryRetrievalCache
 import com.example.infercore.data.rag.catalog.DefaultEmbeddingModelRegistry
 import com.example.infercore.data.rag.chunk.RecursiveDocumentChunker
 import com.example.infercore.data.rag.extract.DocumentTextExtractors
@@ -17,6 +18,7 @@ import com.example.infercore.domain.rag.DocumentStore
 import com.example.infercore.domain.rag.DocumentTextExtractor
 import com.example.infercore.domain.rag.EmbeddingModelRegistry
 import com.example.infercore.domain.rag.RagSettingsProvider
+import com.example.infercore.domain.rag.RetrievalCache
 import com.example.infercore.domain.rag.RetrievalRefiner
 import dagger.Binds
 import dagger.Module
@@ -67,4 +69,8 @@ internal abstract class RagModule {
     @Binds
     @Singleton
     abstract fun bindEmbeddingModelRegistry(impl: DefaultEmbeddingModelRegistry): EmbeddingModelRegistry
+
+    @Binds
+    @Singleton
+    abstract fun bindRetrievalCache(impl: InMemoryRetrievalCache): RetrievalCache
 }
