@@ -1,0 +1,3 @@
+11-30 17:53:51.450  6075  6192 I InferCoreTiming: token generation: 16782ms for 288 tokens (17.2 tok/s)
+11-30 17:54:15.762  6075  6193 I InferCoreTiming: token generation: 21407ms for 356 tokens (16.6 tok/s)
+11-30 17:54:48.133  6075  6234 I InferCoreTiming: token generation: 29255ms for 462 tokens (15.8 tok/s)

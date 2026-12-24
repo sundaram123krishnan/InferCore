@@ -9,6 +9,7 @@ common_chat_params chat_templates::apply(const chat_format_options& opts) const 
     common_chat_templates_inputs inputs;
     inputs.use_jinja = opts.use_jinja;
     inputs.add_generation_prompt = opts.add_generation_prompt;
+    inputs.enable_thinking = enable_thinking_;
 
     inputs.messages.reserve(opts.messages.size());
     for (const auto& m : opts.messages) {
@@ -51,7 +52,15 @@ std::string chat_templates::format_user_turn(const std::string& system_content, 
     common_chat_msg user;
     user.role = "user";
     user.content = user_content;
-    return common_chat_format_single(templates_.get(), past, user, true, true);
+    std::string formatted = common_chat_format_single(templates_.get(), past, user, true, true);
+    // common_chat_format_single always renders with enable_thinking = true. With thinking disabled,
+    // close the reasoning block exactly as the template does for enable_thinking = false.
+    constexpr std::string_view open_tag = "<think>\n";
+    if (!enable_thinking_ && formatted.size() >= open_tag.size() &&
+        formatted.compare(formatted.size() - open_tag.size(), open_tag.size(), open_tag) == 0) {
+        formatted += "\n</think>\n\n";
+    }
+    return formatted;
 }
 
 std::string chat_templates::format_tool_turn(const std::string& tool_name, const std::string& tool_call_id,

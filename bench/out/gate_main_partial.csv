@@ -1,0 +1,6 @@
+qid,label,subtype,decision,tool,reset,reset_ms,decision_ms,first_content_ms,first_reasoning_ms,reasoning_chars,content_chars,battery_temp_c,args,content
+c01,doc,control,no_tool,,reload,61513,2624,878,-1,0,162,36.0,"","I can search your imported documents for relevant information about the embedding models used in your RAG pipeline.  To help you search effectively; please let me"
+c02,doc,control,no_tool,,reload,35661,2803,880,-1,0,163,36.0,"","To find out the chunk size used by the chunker in your imported files; I need to examine your imported documents. Since I cannot access your files directly; please"
+c03,doc,control,no_tool,,reload,35596,2668,859,-1,0,163,36.0,"","To find how the retrieval cache is invalidated in the context of the retrieval cache being invalidated in the context of the user's question; I will use the search"
+c04,general,control_tool,other_tool,open_bluetooth_settings,reload,35732,1449,-1,-1,0,0,36.0,"{}",""
+c05,general,control_tool,other_tool,open_wifi_settings,reload,35530,1460,-1,-1,0,0,36.0,"{}",""

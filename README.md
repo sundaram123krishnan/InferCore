@@ -117,33 +117,6 @@ isn't a dependable judge of when to search. Larger models are next on the list.
 
 We haven't measured energy use or the effect of document search on time to first token.
 
-<details>
-<summary><b>Raw data and how to reproduce</b></summary>
-
-Full tables, with confidence intervals, are in [`bench/results.md`](bench/results.md) (retrieval) and
-[`bench/gate_main_results.md`](bench/gate_main_results.md) (search decisions). Raw CSVs and logs are in
-[`bench/out/`](bench/out).
-
-The harness is an activity that exists only in debug builds and runs the production retrieval code. Install
-a debug build, download the embedding model in the app, then:
-
-```bash
-DEST=/sdcard/Android/data/com.example.infercore/files/bench
-adb shell mkdir -p $DEST
-adb push bench/corpus bench/queries.tsv bench/workload.txt $DEST/
-
-adb shell am start -n com.example.infercore/.bench.RagBenchActivity --es cmd ingest
-# wait for ingest to finish, then:
-adb shell am force-stop com.example.infercore
-adb shell am start -n com.example.infercore/.bench.RagBenchActivity \
-  --es cmd run --ei reps 3 --ei livereps 1
-```
-
-Each uncached search takes around 30 s, so start with a low `reps`. Our corpus also included two PDFs that
-aren't in `bench/corpus`, so your chunk count will be lower than 302.
-
-</details>
-
 ## How it stays usable on a phone
 
 - **It reads while you type.** On models that can rewind their cache, your draft is processed before you

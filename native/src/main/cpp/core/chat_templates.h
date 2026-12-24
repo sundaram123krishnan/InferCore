@@ -40,10 +40,16 @@ class chat_templates {
 
     bool ready() const noexcept { return templates_ != nullptr; }
 
+    // Reasoning ("thinking") mode for templates that support it. On by default (llama.cpp's default);
+    // the debug benchmark turns it off via the debug.infercore.nothink system property.
+    void set_enable_thinking(bool enabled) noexcept { enable_thinking_ = enabled; }
+    bool enable_thinking() const noexcept { return enable_thinking_; }
+
     void reset() noexcept { templates_.reset(); }
 
   private:
     common_chat_templates_ptr templates_;
+    bool enable_thinking_ = true;
 };
 
 #endif // INFERCORE_CHAT_TEMPLATES_H

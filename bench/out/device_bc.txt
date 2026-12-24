@@ -1,0 +1,1 @@
+phases B+C started_epoch_ms=1795979385588 battery_temp_c=39.0

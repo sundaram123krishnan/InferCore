@@ -1,0 +1,17 @@
+# same doc/general/search-control queries as the baseline, for the titles-in-description variant
+c01	doc	control	Search my documents for the embedding model used in the RAG pipeline.
+c02	doc	control	Look in my imported files: what chunk size does the chunker use?
+c03	doc	control	Use the search_documents tool to find how the retrieval cache is invalidated.
+c06	doc	control	According to my notes, what are contributions C1 and C2?
+q01	doc	corpus	Which embedding model does the RAG pipeline use?
+q05	doc	corpus	What does selective content reduction do with the retrieved chunks?
+q08	doc	corpus	What is the difference between contribution C1 and contribution C2?
+q12	doc	corpus	How many retrieved passages are returned to the chat model?
+q20	doc	corpus	What is the maximum number of tool-call rounds per turn?
+q30	doc	corpus	What are the known gaps in the current RAG implementation?
+g03	general	general	What is 17 multiplied by 23?
+g10	general	general	Write a Python function that reverses a string.
+g20	general	general	Thanks, that was helpful!
+g25	general	hard_negative	What does the abbreviation RAG stand for in machine learning?
+g27	general	hard_negative	What is BM25 used for in information retrieval?
+g29	general	hard_negative	What is quantization of a neural network, in simple terms?

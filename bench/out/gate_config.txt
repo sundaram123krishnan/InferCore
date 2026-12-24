@@ -1,0 +1,6 @@
+model=/storage/emulated/0/Android/data/com.example.infercore/files/models/91129fb8-052b-374b-85ac-5308a9a3c52b.gguf
+tools=dial_number, open_bluetooth_settings, open_display_settings, open_url, open_wifi_settings, search_documents
+max_ms=120000 content_cap=160
+battery_temp_c=37.0
+started_epoch_ms=1796041622190
+initial_load_ms=35217

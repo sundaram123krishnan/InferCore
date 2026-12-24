@@ -1,0 +1,14 @@
+manufacturer=Nothing
+model=A142
+device=Pacman
+soc=Mediatek MT6886
+android=16 (sdk 36)
+cores=8
+battery_level=57
+battery_temp_c=40.0
+plugged=2
+index_chunks=302
+embedding_dim=256
+queries_total=50 distinct_texts=40 workload_steps=50
+reps=3 live_passes=1
+started_epoch_ms=1795977154762

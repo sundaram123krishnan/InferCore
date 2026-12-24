@@ -7,6 +7,7 @@
 #include <android/trace.h>
 #include <chrono>
 #include <filesystem>
+#include <sys/system_properties.h>
 #include <vector>
 
 namespace {
@@ -479,6 +480,13 @@ backend_status llm_engine::submit_tool_result(const tool_result_native& result, 
 }
 
 backend_status llm_engine::prefill_system_prompt_locked() {
+    // Debug-only switch used by the benchmark harness: `adb shell setprop debug.infercore.nothink 1`.
+    // Unset (the default) leaves reasoning mode on, as before.
+    {
+        char value[PROP_VALUE_MAX] = {};
+        const bool no_think = __system_property_get("debug.infercore.nothink", value) > 0 && value[0] == '1';
+        chat_templates_.set_enable_thinking(!no_think);
+    }
     chat_format_options capture;
     capture.add_generation_prompt = true;
     capture.tools_json = cfg_.ctx_config.tools_json;

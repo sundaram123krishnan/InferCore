@@ -1,0 +1,52 @@
+# id	kind	source_id	text
+# kind: unique = new question; para = paraphrase of source_id; repeat = same question as source_id after case/whitespace normalisation
+q01	unique	-	Which embedding model does the RAG pipeline use?
+q02	unique	-	How are documents split into chunks before embedding?
+q03	unique	-	What are the dense and lexical weights used in hybrid retrieval?
+q04	unique	-	Why does the index use brute-force search instead of an ANN index?
+q05	unique	-	What does selective content reduction do with the retrieved chunks?
+q06	unique	-	How does the retrieval-result cache decide that two queries are similar?
+q07	unique	-	When is the retrieval cache invalidated?
+q08	unique	-	What is the difference between contribution C1 and contribution C2?
+q09	unique	-	Why was sqlite-vec dropped in favour of a file-based store?
+q10	unique	-	How are the vectors stored on disk?
+q11	unique	-	What BM25 parameters does the lexical index use?
+q12	unique	-	How many retrieved passages are returned to the chat model?
+q13	unique	-	What prompt prefix is used when embedding a search query?
+q14	unique	-	How does speculative draft prefill reduce prompt processing time?
+q15	unique	-	Why can the Qwen 3.5 model not roll back its KV cache?
+q16	unique	-	How many threads does the generation thread pool use?
+q17	unique	-	What image resolution cap is applied before vision encoding?
+q18	unique	-	How long did a vision turn take before and after the image-token cap?
+q19	unique	-	Why does Perfetto CPU sampling return no samples on retail phones?
+q20	unique	-	What is the maximum number of tool-call rounds per turn?
+q21	unique	-	How are PDF headers and footers removed during text extraction?
+q22	unique	-	What happens when a scanned PDF without text is attached?
+q23	unique	-	What obstacles block KV-cache reuse of retrieved chunks?
+q24	unique	-	How much KV memory would one cached chunk need?
+q25	unique	-	Which systems are compared in Table II of the related work?
+q26	unique	-	How does MobileRAG differ from Pocket RAG?
+q27	unique	-	What energy measurement approach is planned for the evaluation?
+q28	unique	-	Which compiler flags are used for the native library?
+q29	unique	-	How is the embedding engine kept from blocking chat generation?
+q30	unique	-	What are the known gaps in the current RAG implementation?
+q31	para	q01	which model is used to create the document embeddings
+q32	para	q03	how much weight does BM25 get compared with dense similarity
+q33	para	q06	what similarity threshold makes a cached query count as a match
+q34	para	q07	when does the cache get cleared
+q35	para	q12	how many passages does search_documents return
+q36	para	q16	how many CPU threads are used for token generation
+q37	para	q17	what is the maximum image size before the vision encoder
+q38	para	q23	why is splicing cached KV state for retrieved chunks hard
+q39	para	q05	explain what SCR does after retrieval
+q40	para	q29	how does embedding avoid contending with the chat model
+q41	repeat	q01	Which embedding model does the RAG pipeline use?
+q42	repeat	q03	what are the dense and lexical weights used in hybrid retrieval?
+q43	repeat	q06	How does the retrieval-result cache decide that two queries are similar?
+q44	repeat	q12	How many retrieved passages are returned to the chat model?
+q45	repeat	q16	  How many threads does the generation thread pool use?
+q46	repeat	q17	WHAT IMAGE RESOLUTION CAP IS APPLIED BEFORE VISION ENCODING?
+q47	repeat	q20	What is the maximum number of tool-call rounds per turn?
+q48	repeat	q07	When is the retrieval cache invalidated?
+q49	repeat	q23	What obstacles block KV-cache reuse of retrieved chunks?
+q50	repeat	q30	What are the known gaps in the current RAG implementation?

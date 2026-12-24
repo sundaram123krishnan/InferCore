@@ -34,7 +34,7 @@ interface DocumentIndex {
     suspend fun index(chunks: List<EmbeddedChunk>)
 
     /** Hybrid search. Returns at most [RetrievalRequest.topK] chunks, best first. */
-    suspend fun search(request: RetrievalRequest): List<ScoredChunk>
+    suspend fun search(request: RetrievalRequest, trace: RetrievalTrace? = null): List<ScoredChunk>
 
     /** Drop every chunk (and vector) belonging to [id]. */
     suspend fun deleteDocument(id: DocumentId)

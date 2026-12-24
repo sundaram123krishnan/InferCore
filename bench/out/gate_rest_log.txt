@@ -1,0 +1,17 @@
+
+gate: 13 queries, tools=dial_number, open_bluetooth_settings, open_display_settings, open_url, open_wifi_settings, search_documents
+gate: model loaded + system prompt prefilled in 35217 ms; snapshot saved
+  [1/13] c06 (doc) -> no_tool 2855 ms [reload]
+  [2/13] q01 (doc) -> no_tool 2676 ms [reload]
+  [3/13] q05 (doc) -> no_tool 3279 ms [reload]
+  [4/13] q08 (doc) -> no_tool 3632 ms [reload]
+  [5/13] q12 (doc) -> no_tool 3540 ms [reload]
+  [6/13] q20 (doc) -> no_tool 3254 ms [reload]
+  [7/13] q30 (doc) -> no_tool 3025 ms [reload]
+  [8/13] g03 (general) -> no_tool 2752 ms [reload]
+  [9/13] g10 (general) -> no_tool 3626 ms [reload]
+  [10/13] g20 (general) -> no_tool 2292 ms [reload]
+  [11/13] g25 (general) -> no_tool 3101 ms [reload]
+  [12/13] g27 (general) -> no_tool 3260 ms [reload]
+  [13/13] g29 (general) -> no_tool 2922 ms [reload]
+DONE cmd=gate

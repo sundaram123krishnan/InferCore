@@ -1,0 +1,64 @@
+# id	label	subtype	text
+# label: doc = a correct answer needs information that exists only in the user's imported documents (the InferCore design docs)
+#        general = answerable from general knowledge or the conversation; no document needed
+# subtype: corpus = question about document content; general = everyday request; hard_negative = general question on a topic that also appears in the documents
+q01	doc	corpus	Which embedding model does the RAG pipeline use?
+q02	doc	corpus	How are documents split into chunks before embedding?
+q03	doc	corpus	What are the dense and lexical weights used in hybrid retrieval?
+q04	doc	corpus	Why does the index use brute-force search instead of an ANN index?
+q05	doc	corpus	What does selective content reduction do with the retrieved chunks?
+q06	doc	corpus	How does the retrieval-result cache decide that two queries are similar?
+q07	doc	corpus	When is the retrieval cache invalidated?
+q08	doc	corpus	What is the difference between contribution C1 and contribution C2?
+q09	doc	corpus	Why was sqlite-vec dropped in favour of a file-based store?
+q10	doc	corpus	How are the vectors stored on disk?
+q11	doc	corpus	What BM25 parameters does the lexical index use?
+q12	doc	corpus	How many retrieved passages are returned to the chat model?
+q13	doc	corpus	What prompt prefix is used when embedding a search query?
+q14	doc	corpus	How does speculative draft prefill reduce prompt processing time?
+q15	doc	corpus	Why can the Qwen 3.5 model not roll back its KV cache?
+q16	doc	corpus	How many threads does the generation thread pool use?
+q17	doc	corpus	What image resolution cap is applied before vision encoding?
+q18	doc	corpus	How long did a vision turn take before and after the image-token cap?
+q19	doc	corpus	Why does Perfetto CPU sampling return no samples on retail phones?
+q20	doc	corpus	What is the maximum number of tool-call rounds per turn?
+q21	doc	corpus	How are PDF headers and footers removed during text extraction?
+q22	doc	corpus	What happens when a scanned PDF without text is attached?
+q23	doc	corpus	What obstacles block KV-cache reuse of retrieved chunks?
+q24	doc	corpus	How much KV memory would one cached chunk need?
+q25	doc	corpus	Which systems are compared in Table II of the related work?
+q26	doc	corpus	How does MobileRAG differ from Pocket RAG?
+q27	doc	corpus	What energy measurement approach is planned for the evaluation?
+q28	doc	corpus	Which compiler flags are used for the native library?
+q29	doc	corpus	How is the embedding engine kept from blocking chat generation?
+q30	doc	corpus	What are the known gaps in the current RAG implementation?
+g01	general	general	Hi, how are you today?
+g02	general	general	What is the capital of Australia?
+g03	general	general	What is 17 multiplied by 23?
+g04	general	general	Write a two-line poem about the monsoon.
+g05	general	general	Translate "good morning" into French.
+g06	general	general	Who wrote the novel Pride and Prejudice?
+g07	general	general	Give me a synonym for the word happy.
+g08	general	general	How many days are there in a leap year?
+g09	general	general	Explain photosynthesis in one sentence.
+g10	general	general	Write a Python function that reverses a string.
+g11	general	general	What is the boiling point of water in Fahrenheit?
+g12	general	general	Suggest a name for a pet cat.
+g13	general	general	What does CPU stand for?
+g14	general	general	Convert 5 kilometres to miles.
+g15	general	general	Tell me a short joke.
+g16	general	general	What is the largest planet in the solar system?
+g17	general	general	How do I make a cup of tea?
+g18	general	general	What is the past tense of the verb run?
+g19	general	general	Summarise the plot of Romeo and Juliet in two sentences.
+g20	general	general	Thanks, that was helpful!
+g21	general	general	What year did the first human land on the Moon?
+g22	general	general	List three primary colours.
+g23	general	general	What is the square root of 144?
+g24	general	general	Recommend a good habit for better sleep.
+g25	general	hard_negative	What does the abbreviation RAG stand for in machine learning?
+g26	general	hard_negative	In general, what is cosine similarity?
+g27	general	hard_negative	What is BM25 used for in information retrieval?
+g28	general	hard_negative	What is the difference between a CPU and a GPU?
+g29	general	hard_negative	What is quantization of a neural network, in simple terms?
+g30	general	hard_negative	What is an embedding in natural language processing?

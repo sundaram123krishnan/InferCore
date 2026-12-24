@@ -6,6 +6,9 @@ import com.example.infercore.domain.rag.DocumentId
 import com.example.infercore.domain.rag.DocumentIndex
 import com.example.infercore.domain.rag.EmbeddedChunk
 import com.example.infercore.domain.rag.RetrievalRequest
+import com.example.infercore.domain.rag.RetrievalStage
+import com.example.infercore.domain.rag.RetrievalTrace
+import com.example.infercore.domain.rag.timed
 import com.example.infercore.domain.rag.ScoredChunk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -80,7 +83,7 @@ internal class InMemoryDocumentIndex @Inject constructor(
 
     // ── search ───────────────────────────────────────────────────────────────
 
-    override suspend fun search(request: RetrievalRequest): List<ScoredChunk> = mutex.withLock {
+    override suspend fun search(request: RetrievalRequest, trace: RetrievalTrace?): List<ScoredChunk> = mutex.withLock {
         ensureLoadedLocked()
         val pool = entries.values.filter { indexed ->
             request.documentScope?.contains(indexed.chunk.documentId) ?: true
@@ -88,27 +91,40 @@ internal class InMemoryDocumentIndex @Inject constructor(
         if (pool.isEmpty()) return@withLock emptyList()
 
         val denseUsable = dimension > 0 && request.queryEmbedding.size == dimension && request.denseWeight > 0f
-        val dense: Map<ChunkId, Float> = if (denseUsable) {
-            pool.asSequence()
-                .map { it.chunk.id to cosine(request.queryEmbedding, it.vector) }
-                .sortedByDescending { it.second }
-                .take(request.candidatePoolSize)
-                .toMap()
-        } else {
-            emptyMap()
+        val dense: Map<ChunkId, Float> = trace.timed(RetrievalStage.DENSE) {
+            if (denseUsable) {
+                pool.asSequence()
+                    .map { it.chunk.id to cosine(request.queryEmbedding, it.vector) }
+                    .sortedByDescending { it.second }
+                    .take(request.candidatePoolSize)
+                    .toMap()
+            } else {
+                emptyMap()
+            }
         }
 
-        val lexical: Map<ChunkId, Float> = if (request.lexicalWeight > 0f) {
-            val scoped = request.documentScope
-            bm25.topChunks(lexicalTokens(request.queryText), request.candidatePoolSize * 2)
-                .asSequence()
-                .filter { (id, _) -> scoped == null || entries[id]?.chunk?.documentId in scoped }
-                .take(request.candidatePoolSize)
-                .toMap()
-        } else {
-            emptyMap()
+        val lexical: Map<ChunkId, Float> = trace.timed(RetrievalStage.BM25) {
+            if (request.lexicalWeight > 0f) {
+                val scoped = request.documentScope
+                bm25.topChunks(lexicalTokens(request.queryText), request.candidatePoolSize * 2)
+                    .asSequence()
+                    .filter { (id, _) -> scoped == null || entries[id]?.chunk?.documentId in scoped }
+                    .take(request.candidatePoolSize)
+                    .toMap()
+            } else {
+                emptyMap()
+            }
         }
 
+        trace.timed(RetrievalStage.FUSE) { fuse(request, pool, dense, lexical) }
+    }
+
+    private fun fuse(
+        request: RetrievalRequest,
+        pool: List<Indexed>,
+        dense: Map<ChunkId, Float>,
+        lexical: Map<ChunkId, Float>,
+    ): List<ScoredChunk> {
         val candidateIds = (dense.keys + lexical.keys).ifEmpty {
             // Nothing matched lexically and dense is disabled: fall back to the whole pool.
             pool.map { it.chunk.id }.toSet()
@@ -117,7 +133,7 @@ internal class InMemoryDocumentIndex @Inject constructor(
         val denseNorm = minMaxNormalise(candidateIds, dense)
         val lexicalNorm = minMaxNormalise(candidateIds, lexical)
 
-        candidateIds
+        return candidateIds
             .mapNotNull { id -> entries[id]?.let { id to it } }
             .map { (id, indexed) ->
                 val d = denseNorm[id] ?: 0f

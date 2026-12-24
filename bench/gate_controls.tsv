@@ -1,0 +1,7 @@
+# Positive controls: explicit requests that should trigger a tool if tool calling works at all.
+c01	doc	control	Search my documents for the embedding model used in the RAG pipeline.
+c02	doc	control	Look in my imported files: what chunk size does the chunker use?
+c03	doc	control	Use the search_documents tool to find how the retrieval cache is invalidated.
+c04	general	control_tool	Open the Bluetooth settings.
+c05	general	control_tool	Open the Wi-Fi settings.
+c06	doc	control	According to my notes, what are contributions C1 and C2?
